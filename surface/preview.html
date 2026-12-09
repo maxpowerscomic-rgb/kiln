@@ -1,0 +1,190 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<script type="importmap">{ "imports": { "three": "/node_modules/three/build/three.module.js", "three/addons/": "/node_modules/three/examples/jsm/" } }</script>
+</head><body style="margin:0;background:#1b1a1f">
+<script type="module">
+/**
+ * Renders a surface set's contact sheet: the maps, the variants, the palette, and the set lit on a
+ * sphere, on a plane, and tiled 6 x 6 at a grazing angle (plain tiling against Kiln's stochastic
+ * tiling with distance fade, which is runtime/kiln-surface.js, the same code a game runs).
+ * Light: a low golden sun, a lilac sky and warm bounce, like a sunny game world late in the day.
+ */
+import * as THREE from 'three';
+import { applyKilnSurface } from '/runtime/kiln-surface.js';
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.NeutralToneMapping;
+renderer.toneMappingExposure = 1.0;
+const loader = new THREE.TextureLoader();
+const load = (url, srgb, repeat = 1) => new Promise((res, rej) => loader.load(url, (t) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = 8; t.repeat.set(repeat, repeat); res(t); }, undefined, rej));
+
+const SKY = { zenith: '#3f8de8', middle: '#8fbcf0', horizon: '#ffcf9c', sun: '#ffd1a1', sky: '#d2cbef', bounce: '#e6a27c' };
+function skyTexture() {
+  const c = document.createElement('canvas'); c.width = 4; c.height = 256; const g = c.getContext('2d'), gr = g.createLinearGradient(0, 0, 0, 256);
+  gr.addColorStop(0, SKY.zenith); gr.addColorStop(0.42, SKY.middle); gr.addColorStop(0.5, SKY.horizon); gr.addColorStop(0.58, '#d9a389'); gr.addColorStop(1, '#a8746e');
+  g.fillStyle = gr; g.fillRect(0, 0, 4, 256);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.mapping = THREE.EquirectangularReflectionMapping; return t;
+}
+const skyTex = skyTexture();
+const pmrem = new THREE.PMREMGenerator(renderer), ENV = pmrem.fromEquirectangular(skyTex).texture;
+
+function world({ fog = false, light = 'golden' } = {}) {
+  const scene = new THREE.Scene();
+  scene.background = skyTex; scene.environment = ENV; scene.environmentIntensity = 0.7;
+  scene.add(new THREE.HemisphereLight(SKY.sky, SKY.bounce, 0.9));
+  const sun = new THREE.DirectionalLight(SKY.sun, 4.4), el = (light === 'high' ? 50 : 17) * Math.PI / 180, az = (28 + 180) * Math.PI / 180;
+  sun.position.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)).multiplyScalar(100); scene.add(sun);
+  if (fog) scene.fog = new THREE.Fog(new THREE.Color(SKY.horizon), 40, 260);
+  return scene;
+}
+function shot(scene, camera, w, h) {
+  renderer.setSize(w, h, false); renderer.setPixelRatio(1);
+  camera.aspect = w / h; camera.updateProjectionMatrix?.();
+  renderer.render(scene, camera);
+  const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(renderer.domElement, 0, 0); return c;
+}
+function plainMaterial(t, repeat) {
+  const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 });
+  const set = (k, tex) => { const c = tex.clone(); c.repeat.set(repeat, repeat); c.needsUpdate = true; m[k] = c; };
+  set('map', t.color); set('normalMap', t.normal); set('roughnessMap', t.orh); set('aoMap', t.orh);
+  return m;
+}
+
+window.renderSurfaceSheet = async (p) => {
+  const t = { color: await load(p.maps.color, true), normal: await load(p.maps.normal, false), orh: await load(p.maps.orh, false) };
+  const tile = p.contract.tile.metres, surface = { contract: p.contract, textures: t, mean: p.contract.variants[0].mean };
+  const W = 1680, sheet = document.createElement('canvas'), g = sheet.getContext('2d');
+  sheet.width = W; sheet.height = 1640;
+  g.fillStyle = '#1b1a1f'; g.fillRect(0, 0, W, sheet.height);
+  const label = (txt, x, y, size = 15, col = '#ece6f2', weight = 600) => { g.font = `${weight} ${size}px -apple-system, Helvetica, sans-serif`; g.fillStyle = col; g.fillText(txt, x, y); };
+  // header
+  label(p.title, 20, 38, 26, '#fff', 700);
+  label(p.subtitle, 20, 64, 14, '#b8b0c4', 500);
+  if (p.score != null) { g.fillStyle = p.score >= 80 ? '#3f9f6a' : p.score >= 65 ? '#c0902f' : '#b84a4a'; g.fillRect(W - 230, 16, 210, 52); label(`review ${p.score} / 100`, W - 212, 50, 22, '#fff', 700); }
+
+  // 1. lit sphere, plane at 45 degrees
+  let y = 84;
+  {
+    const scene = world(), m = plainMaterial(t, 1); m.map.repeat.set(2, 1); m.normalMap.repeat.set(2, 1); m.roughnessMap.repeat.set(2, 1); m.aoMap.repeat.set(2, 1);
+    const sph = new THREE.Mesh(new THREE.SphereGeometry(1, 128, 96), m); sph.rotation.y = 0.6; scene.add(sph);
+    const cam = new THREE.PerspectiveCamera(30, 1, 0.1, 100); cam.position.set(-1.2, 1.1, 3.6); cam.lookAt(0, 0, 0);
+    g.drawImage(shot(scene, cam, 400, 400), 20, y); label('sphere (one tile on each half), golden sun', 20, y + 418, 13, '#b8b0c4', 500);
+  }
+  {
+    const scene = world(), size = tile * 2, plane = new THREE.Mesh(new THREE.PlaneGeometry(size, size), plainMaterial(t, 2)); plane.rotation.x = -Math.PI / 2; scene.add(plane);
+    const cam = new THREE.PerspectiveCamera(40, 1, 0.01, 1000); cam.position.set(0, size * 0.62, size * 0.62); cam.lookAt(0, 0, 0);
+    g.drawImage(shot(scene, cam, 400, 400), 440, y); label(`2 x 2 tiles (${size} m), seen at 45 degrees`, 440, y + 418, 13, '#b8b0c4', 500);
+  }
+  // maps of variant 1
+  {
+    const x0 = 870, cell = 190, maps = [['color', p.maps.color], ['normal', p.maps.normal], ['roughness', p.maps.roughness], ['height', p.maps.height], ['occlusion', p.maps.ao], ['orh (packed)', p.maps.orh]];
+    for (const [i, [name, url]] of maps.entries()) {
+      const img = await new Promise((r) => { const im = new Image(); im.onload = () => r(im); im.src = url; });
+      const x = x0 + (i % 4) * (cell + 8), yy = y + Math.floor(i / 4) * (cell + 30);
+      g.drawImage(img, x, yy, cell, cell); label(name, x, yy + cell + 18, 13, '#b8b0c4', 500);
+    }
+    // palette chips
+    const px = x0 + 2 * (cell + 8), py = y + cell + 30;
+    label('palette', px, py + 14, 13, '#b8b0c4', 600);
+    Object.entries(p.palette).forEach(([k, hex], i) => { const cx = px + (i % 2) * 190, cy = py + 24 + Math.floor(i / 2) * 26; g.fillStyle = hex; g.fillRect(cx, cy, 22, 20); label(`${k} ${hex}`, cx + 28, cy + 15, 12, '#d8d0e2', 500); });
+    g.fillStyle = p.contract.variants[0].mean.color; g.fillRect(px, py + 24 + Math.ceil(Object.keys(p.palette).length / 2) * 26 + 4, 22, 20);
+    label(`mean ${p.contract.variants[0].mean.color} (distance fade)`, px + 28, py + 24 + Math.ceil(Object.keys(p.palette).length / 2) * 26 + 19, 12, '#d8d0e2', 500);
+  }
+
+  // 2. grazing: plain 6 x 6 tiling vs Kiln stochastic + fade, the game's chase-camera height
+  y = 540;
+  const span = tile * 6, camH = Math.max(1.8, Math.min(3.2, tile * 0.5));
+  const grazing = (stochastic) => {
+    const scene = world({ fog: true }), geo = new THREE.PlaneGeometry(span, span);
+    let mat;
+    if (stochastic) { mat = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 }); applyKilnSurface(mat, surface, { mapping: 'world', fade: p.contract.tiling.fade }); }
+    else mat = plainMaterial(t, 6);
+    const plane = new THREE.Mesh(geo, mat); plane.rotation.x = -Math.PI / 2; scene.add(plane);
+    const cam = new THREE.PerspectiveCamera(58, 2, 0.05, 2000); cam.position.set(0, camH, span / 2 - 0.5); cam.lookAt(0, 0, -span * 0.22);
+    return shot(scene, cam, 810, 405);
+  };
+  g.drawImage(grazing(false), 20, y); label(`plain tiling, 6 x 6 tiles (${span} m square), camera ${camH.toFixed(1)} m up: the repeat test`, 20, y + 424, 13, '#b8b0c4', 500);
+  g.drawImage(grazing(true), 850, y); label(`Kiln stochastic tiling + fade ${p.contract.tiling.fade[0]}-${p.contract.tiling.fade[1]} m (runtime/kiln-surface.js)`, 850, y + 424, 13, '#b8b0c4', 500);
+
+  // 3. far view: a big field from higher up, where repeats show most
+  y = 990;
+  const far = (stochastic) => {
+    const scene = world({ fog: true }), big = Math.max(span * 4, 160), geo = new THREE.PlaneGeometry(big, big);
+    let mat;
+    if (stochastic) { mat = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 }); applyKilnSurface(mat, surface, { mapping: 'world', fade: p.contract.tiling.fade }); }
+    else mat = plainMaterial(t, big / tile);
+    const plane = new THREE.Mesh(geo, mat); plane.rotation.x = -Math.PI / 2; scene.add(plane);
+    const cam = new THREE.PerspectiveCamera(50, 2, 0.1, 4000); cam.position.set(0, 14, big / 2 - 2); cam.lookAt(0, 0, big * 0.05);
+    return shot(scene, cam, 810, 405);
+  };
+  g.drawImage(far(false), 20, y); label('a wide field from 14 m up, plain tiling', 20, y + 424, 13, '#b8b0c4', 500);
+  g.drawImage(far(true), 850, y); label('the same with Kiln stochastic tiling and fade', 850, y + 424, 13, '#b8b0c4', 500);
+
+  // 4. variants and review lines
+  y = 1440;
+  for (const [i, url] of (p.variants || []).entries()) {
+    const img = await new Promise((r) => { const im = new Image(); im.onload = () => r(im); im.src = url; });
+    g.drawImage(img, 20 + i * 168, y, 156, 156); label(`variant ${i + 1}`, 20 + i * 168, y + 174, 12, '#b8b0c4', 500);
+  }
+  const lx = 20 + Math.max(3, (p.variants || []).length) * 168 + 20;
+  (p.lines || []).forEach((l, i) => label(l, lx, y + 14 + i * 19, 13, /^(FAIL|warn)/.test(l) ? '#ffb48a' : '#d8d0e2', 500));
+  return sheet.toDataURL('image/png');
+};
+
+/** A decal sheet: the atlas with its named rects, the maps, and decals in use on a glossy car body and on a road. */
+window.renderDecalSheet = async (p) => {
+  const { DecalGeometry } = await import('three/addons/geometries/DecalGeometry.js');
+  const { RoundedBoxGeometry } = await import('three/addons/geometries/RoundedBoxGeometry.js');
+  const t = { color: await load(p.maps.color, true), normal: await load(p.maps.normal, false), orh: await load(p.maps.orh, false) };
+  for (const k in t) { t[k].wrapS = t[k].wrapT = THREE.ClampToEdgeWrapping; t[k].needsUpdate = true; }
+  const rect = (name) => p.contract.rects.find((r) => r.name === name);
+  const W = 1680, sheet = document.createElement('canvas'), g = sheet.getContext('2d'); sheet.width = W; sheet.height = 1300;
+  g.fillStyle = '#1b1a1f'; g.fillRect(0, 0, W, sheet.height);
+  const label = (txt, x, y, size = 13, col = '#b8b0c4', weight = 500) => { g.font = `${weight} ${size}px -apple-system, Helvetica, sans-serif`; g.fillStyle = col; g.fillText(txt, x, y); };
+  label(p.title, 20, 38, 26, '#fff', 700); label(`${p.about}  ·  ${p.contract.rects.length} decals  ·  ${Object.entries(p.bytes).map(([s, b]) => `${s}px ${(b / 1024).toFixed(0)} KB`).join(', ')} (colour + normal + orh WebP)`, 20, 64, 14);
+  // atlas over a checker, rects outlined and named
+  const A = 820, ax = 20, ay = 84;
+  for (let y = 0; y < A; y += 20) for (let x = 0; x < A; x += 20) { g.fillStyle = ((x + y) / 20) % 2 ? '#d9d4dc' : '#f2eef4'; g.fillRect(ax + x, ay + y, 20, 20); }
+  const img = (url) => new Promise((r) => { const im = new Image(); im.onload = () => r(im); im.src = url; });
+  g.drawImage(await img(p.maps.color), ax, ay, A, A);
+  const S = p.contract.sizes[0];
+  for (const r of p.contract.rects) { const [x, y, w, h] = r.px.map((v) => (v * A) / S); g.strokeStyle = 'rgba(80,40,120,0.55)'; g.lineWidth = 1; g.strokeRect(ax + x, ay + y, w, h); g.font = '600 11px -apple-system, Helvetica'; g.fillStyle = '#3b1f55'; g.fillText(r.name, ax + x + 3, ay + y + 12); }
+  label('atlas (colour and alpha) with its named rects', ax, ay + A + 18);
+  g.drawImage(await img(p.maps.normal), 860, 84, 260, 260); label('normal', 860, 362);
+  g.drawImage(await img(p.maps.orh), 1140, 84, 260, 260); label('orh (occlusion, roughness, height)', 1140, 362);
+  const decalMat = () => new THREE.MeshStandardMaterial({ map: t.color, normalMap: t.normal, roughnessMap: t.orh, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, roughness: 1, metalness: 0 });
+  const remap = (geo, r) => { const uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, r.uv[0] + uv.getX(i) * (r.uv[2] - r.uv[0]), r.uv[1] + uv.getY(i) * (r.uv[3] - r.uv[1])); uv.needsUpdate = true; return geo; };
+  // a glossy white body with scratches, dirt and mud on it
+  {
+    const scene = world(), body = new THREE.Mesh(new RoundedBoxGeometry(3.6, 1.0, 1.8, 6, 0.38), new THREE.MeshPhysicalMaterial({ color: '#f4f1ec', roughness: 0.28, clearcoat: 1, clearcoatRoughness: 0.06 }));
+    body.position.y = 0.6; scene.add(body); body.updateMatrixWorld();
+    const red = new THREE.Mesh(new RoundedBoxGeometry(3.62, 0.3, 1.82, 4, 0.12), new THREE.MeshPhysicalMaterial({ color: '#d8261f', roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.06 })); red.position.y = 0.45; scene.add(red);
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), new THREE.MeshStandardMaterial({ color: '#c8a690', roughness: 0.9 })); ground.rotation.x = -Math.PI / 2; scene.add(ground);
+    const put = (name, pos, size, rotZ = 0) => { const r = rect(name); if (!r) return; const geo = remap(new DecalGeometry(body, new THREE.Vector3(...pos), new THREE.Euler(0, 0, rotZ), new THREE.Vector3(...size)), r); scene.add(new THREE.Mesh(geo, decalMat())); };
+    const side = (x, y, w, h, name, rz = 0) => put(name, [x, y, 0.9], [w, h, 1.2], rz);
+    const decs = p.contract.rects;
+    const pick = (kind, i = 0) => decs.filter((d) => d.kind === kind)[i]?.name;
+    side(-0.9, 0.75, 1.2, 0.6, pick('scratches', 0)); side(0.8, 0.85, 1.0, 0.5, pick('scratches', 1) || pick('scratches', 0), 0.2);
+    side(1.2, 0.35, 1.3, 0.7, pick('smear', 0)); side(-1.3, 0.35, 1.2, 0.65, pick('smear', 1) || pick('smear', 0));
+    side(0.1, 0.55, 0.6, 0.6, pick('splat', 0)); side(-0.35, 0.95, 0.45, 0.45, pick('logo', 0));
+    scene.environmentIntensity = 0.35; const cam = new THREE.PerspectiveCamera(32, 1.6, 0.1, 100); cam.position.set(1.6, 1.25, 5.2); cam.lookAt(0, 0.6, 0);
+    g.drawImage(shot(scene, cam, 800, 500), 860, 390); label('on a glossy white body: scratches, dirt smears, a mud splat, a badge', 860, 908);
+  }
+  // a road with skid marks, a stain and a crack
+  {
+    const scene = world(), road = new THREE.Mesh(new THREE.PlaneGeometry(14, 40), new THREE.MeshStandardMaterial({ color: '#a39592', roughness: 0.8 })); road.rotation.x = -Math.PI / 2; scene.add(road);
+    const quad = (name, x, z, w, l, rot = 0) => { const r = rect(name); if (!r) return; const m = new THREE.Mesh(remap(new THREE.PlaneGeometry(w, l), r), decalMat()); m.rotation.set(-Math.PI / 2, 0, rot); m.position.set(x, 0.002, z); scene.add(m); };
+    const decs = p.contract.rects, pick = (kind, i = 0) => decs.filter((d) => d.kind === kind)[i];
+    const skids = decs.filter((d) => d.kind === 'skid');
+    const mid = skids.find((d) => d.repeat) || skids[0], end = skids.find((d) => !d.repeat) || skids[0];
+    if (mid) for (const x of [-1.6, 0.0]) { for (let k = 0; k < 4; k++) quad(mid.name, x + k * 0.05, 4 - k * mid.metres[1], mid.metres[0], mid.metres[1], k * 0.012); quad(end.name, x + 0.2, 4 - 4 * mid.metres[1] - end.metres[1] / 2 + mid.metres[1] / 2, end.metres[0], end.metres[1], 0.05); }
+    const st = pick('stain'), cr = pick('crack');
+    if (st) quad(st.name, 2.6, 1.5, st.metres[0], st.metres[1]); if (cr) quad(cr.name, -3.2, -1, cr.metres[0], cr.metres[1], 0.6);
+    const cam = new THREE.PerspectiveCamera(48, 1.6, 0.1, 200); cam.position.set(0.5, 2.3, 9.5); cam.lookAt(-0.4, 0, 0);
+    g.drawImage(shot(scene, cam, 800, 340), 860, 930); label('on a road: skid strips laid end to end, a stain, a crack', 860, 1288);
+  }
+  return sheet.toDataURL('image/png');
+};
+window.kilnSurfaceReady = true;
+</script></body></html>

@@ -1,0 +1,758 @@
+{
+  "family": "car",
+  "subtypes": {
+    "sedan": {
+      "examples": [
+        "Toyota Camry (XV80)",
+        "Honda Accord (11th gen)",
+        "Hyundai Sonata (DN8)",
+        "Volkswagen Passat (B8)"
+      ],
+      "sources": [
+        "https://en.wikipedia.org/wiki/Toyota_Camry_(XV80)",
+        "https://en.wikipedia.org/wiki/Volkswagen_Passat_(B8)",
+        "https://www.carsguide.com.au/honda/accord/car-dimensions/2024",
+        "https://www.auto-data.net/en/hyundai-sonata-viii-dn8-facelift-2023-generation-9465",
+        "https://www.carexpert.com.au/hyundai/sonata/2026/dimensions"
+      ],
+      "dims_m": {
+        "length": [
+          4.77,
+          4.97
+        ],
+        "width": [
+          1.83,
+          1.86
+        ],
+        "height": [
+          1.445,
+          1.456
+        ],
+        "wheelbase": [
+          2.79,
+          2.84
+        ],
+        "front_overhang_approx": [
+          0.9,
+          1
+        ],
+        "rear_overhang_approx": [
+          1,
+          1.1
+        ],
+        "ground_clearance_approx": [
+          0.13,
+          0.16
+        ],
+        "wheel_diameter_approx": [
+          0.66,
+          0.73
+        ]
+      },
+      "ratios": {
+        "length_to_width": [
+          2.58,
+          2.68
+        ],
+        "length_to_height": [
+          3.3,
+          3.43
+        ],
+        "width_to_height": [
+          1.27,
+          1.29
+        ],
+        "wheelbase_to_length": [
+          0.57,
+          0.58
+        ],
+        "height_to_wheelbase": [
+          0.51,
+          0.52
+        ]
+      },
+      "parts": [
+        {
+          "name": "body_shell",
+          "what": "Long low lower tub spanning the full length, with a gently rounded top and flat sides, carrying all other parts.",
+          "joins": [
+            {
+              "to": "greenhouse",
+              "how": "blend"
+            },
+            {
+              "to": "hood",
+              "how": "seam"
+            },
+            {
+              "to": "trunk_lid",
+              "how": "seam"
+            },
+            {
+              "to": "door",
+              "how": "seam"
+            },
+            {
+              "to": "wheel",
+              "how": "wraps"
+            }
+          ]
+        },
+        {
+          "name": "greenhouse",
+          "what": "Tapered glass-and-pillar cabin on top of the body, set slightly rearward of centre. It has a sloped windshield and a sloped rear window.",
+          "joins": [
+            {
+              "to": "roof",
+              "how": "blend"
+            },
+            {
+              "to": "window_glass",
+              "how": "flush"
+            },
+            {
+              "to": "door",
+              "how": "seam"
+            }
+          ]
+        },
+        {
+          "name": "roof",
+          "what": "Thin, slightly domed panel across the top of the cabin, running from the windshield header to the rear window.",
+          "joins": [
+            {
+              "to": "greenhouse",
+              "how": "blend"
+            },
+            {
+              "to": "body_shell",
+              "how": "blend"
+            }
+          ]
+        },
+        {
+          "name": "window_glass",
+          "what": "Windshield, rear glass and four side windows, each in its own opening. Door glass sits inside the door frames.",
+          "joins": [
+            {
+              "to": "greenhouse",
+              "how": "flush"
+            },
+            {
+              "to": "door",
+              "how": "inset"
+            }
+          ]
+        },
+        {
+          "name": "hood",
+          "what": "Long, nearly flat front panel from the windshield base to the grille, covering the engine bay.",
+          "joins": [
+            {
+              "to": "body_shell",
+              "how": "seam"
+            },
+            {
+              "to": "fender",
+              "how": "seam"
+            },
+            {
+              "to": "windshield_base",
+              "how": "seam"
+            }
+          ]
+        },
+        {
+          "name": "trunk_lid",
+          "what": "Short, nearly flat rear deck between the rear window and the tail, hinged at the front edge, with a small lip or spoiler at the back.",
+          "joins": [
+            {
+              "to": "body_shell",
+              "how": "seam"
+            },
+            {
+              "to": "taillight",
+              "how": "seam"
+            }
+          ]
+        },
+        {
+          "name": "fender",
+          "what": "Front wing panels over the front wheels, running from the bumper to the A-pillar and continuing as a body-side shoulder line.",
+          "joins": [
+            {
+              "to": "body_shell",
+              "how": "blend"
+            },
+            {
+              "to": "wheel",
+              "how": "wraps"
+            },
+            {
+              "to": "headlight",
+              "how": "seam"
+            }
+          ]
+        },
+        {
+          "name": "door",
+          "what": "Four side doors, two on each side, between the wheel arches. The front pair is slightly longer than the rear pair, and both have B-pillar and C-pillar cut lines.",
+          "joins": [
+            {
+              "to": "body_shell",
+              "how": "seam"
+            },
+            {
+              "to": "door_handle",
+              "how": "inset"
+            },
+            {
+              "to": "side_mirror",
+              "how": "stuck_on"
+            }
+          ]
+        },
+        {
+          "name": "door_handle",
+          "what": "Small horizontal bar on each door, just below the beltline.",
+          "joins": [
+            {
+              "to": "door",
+              "how": "inset"
+            }
+          ]
+        },
+        {
+          "name": "side_mirror",
+          "what": "Small pod at the front of each front door at the base of the A-pillar.",
+          "joins": [
+            {
+              "to": "door",
+              "how": "stuck_on"
+            }
+          ]
+        },
+        {
+          "name": "front_bumper",
+          "what": "Rounded cover across the nose, low, with a lower air intake and often fog-lamp recesses.",
+          "joins": [
+            {
+              "to": "body_shell",
+              "how": "blend"
+            },
+            {
+              "to": "grille",
+              "how": "wraps"
+            },
+            {
+              "to": "headlight",
+              "how": "seam"
+            }
+          ]
+        },
+        {
+          "name": "grille",
+          "what": "Wide opening in the centre of the front fascia, below the hood's leading edge.",
+          "joins": [
+            {
+              "to": "front_bumper",
+              "how": "inset"
+            },
+            {
+              "to": "hood",
+              "how": "seam"
+            }
+          ]
+        },
+        {
+          "name": "headlight",
+          "what": "Swept-back lamp units at the front corners, wrapping slightly onto the fender.",
+          "joins": [
+            {
+              "to": "fender",
+              "how": "flush"
+            },
+            {
+              "to": "front_bumper",
+              "how": "seam"
+            }
+          ]
+        },
+        {
+          "name": "taillight",
+          "what": "Horizontal lamp units at the rear corners, wrapping onto the sides and often continuing onto the trunk lid.",
+          "joins": [
+            {
+              "to": "body_shell",
+              "how": "flush"
+            },
+            {
+              "to": "trunk_lid",
+              "how": "seam"
+            }
+          ]
+        },
+        {
+          "name": "rear_bumper",
+          "what": "Rounded cover across the tail below the trunk lid, often with a lower diffuser-like insert.",
+          "joins": [
+            {
+              "to": "body_shell",
+              "how": "blend"
+            },
+            {
+              "to": "taillight",
+              "how": "seam"
+            },
+            {
+              "to": "exhaust_tips",
+              "how": "through"
+            }
+          ]
+        },
+        {
+          "name": "wheel",
+          "what": "Four tyre-and-rim assemblies set at the corners of the wheelbase, partly sunk into wheel arches.",
+          "joins": [
+            {
+              "to": "body_shell",
+              "how": "inset"
+            },
+            {
+              "to": "fender",
+              "how": "wraps"
+            }
+          ]
+        },
+        {
+          "name": "exhaust_tips",
+          "what": "Small round or rectangular outlets under the rear bumper at one or both sides.",
+          "joins": [
+            {
+              "to": "rear_bumper",
+              "how": "through"
+            }
+          ]
+        },
+        {
+          "name": "license_plate_area",
+          "what": "Recessed rectangle on the trunk lid or rear bumper, and a matching one on the front bumper.",
+          "joins": [
+            {
+              "to": "rear_bumper",
+              "how": "inset"
+            }
+          ]
+        }
+      ],
+      "options": [
+        {
+          "name": "sunroof",
+          "p": 0.5,
+          "what": "Glass roof panel set into the roof."
+        },
+        {
+          "name": "rear_spoiler_lip",
+          "p": 0.6,
+          "what": "Small ducktail lip along the trunk lid edge."
+        },
+        {
+          "name": "dual_exhaust_tips",
+          "p": 0.6,
+          "what": "Two outlets at the rear instead of one or none visible."
+        },
+        {
+          "name": "roof_antenna_shark_fin",
+          "p": 0.7,
+          "what": "Small fin-shaped antenna at the rear of the roof."
+        },
+        {
+          "name": "chrome_window_trim",
+          "p": 0.6,
+          "what": "Bright strip around the side glass."
+        },
+        {
+          "name": "fog_lamps",
+          "p": 0.5,
+          "what": "Small lamps in the lower front bumper."
+        },
+        {
+          "name": "alloy_wheel_sizes",
+          "p": 0.9,
+          "what": "Rims of 16 to 19 inches, in a range of spoke patterns."
+        },
+        {
+          "name": "fastback_roofline",
+          "p": 0.3,
+          "what": "Roof slopes down to the trunk lid in one line, as on the Passat and the Sonata."
+        },
+        {
+          "name": "full_width_light_bar",
+          "p": 0.3,
+          "what": "Light strip joining the taillights across the trunk lid."
+        }
+      ],
+      "signature": "A three-box profile: a long low hood, a tapered four-door cabin, and a short flat trunk deck, with the cabin sitting between two overhangs on a wheelbase of about 0.57 of the length.",
+      "researched": "2026-12-01"
+    },
+    "rally raid car": {
+      "reference": {
+        "examples": [
+          "Prodrive Hunter T1+",
+          "Audi RS Q e-tron",
+          "Dacia Sandrider",
+          "Ford Raptor T1+"
+        ],
+        "sources": [
+          "https://www.bahrainraidxtreme.com/prodrivehunter",
+          "https://carmagazine.co.uk/car-news/first-official-pictures/prodrive/hunter-t1",
+          "https://wikipedia.com/wiki/Audi_RS_Q_e-tron",
+          "https://au.motorsport.com/dakar/news/audi-reveals-electric-powered-dakar-challenger/6635634/",
+          "https://autotijd.be/en/dimensions/dacia/sandrider",
+          "https://www.auto-data.net/en/dacia-sandrider-prototype-3.0-v6-360hp-4x4-53007",
+          "https://conceptcarz.com/z33510/ford-raptor-t1.aspx",
+          "https://www.fromtheroad.ford.com/eur/en/articles/2024/new-ford-raptor-t1--ready-for-rally-raid-terrains---including-da.html",
+          "https://www.carsales.com.au/editorial/details/new-toyota-hilux-gr-desert-racer-revealed-132126"
+        ],
+        "dims_m": {
+          "length": [
+            4.14,
+            4.86
+          ],
+          "width": [
+            2.29,
+            2.3
+          ],
+          "height": [
+            1.81,
+            1.95
+          ],
+          "wheelbase": [
+            2.9,
+            3
+          ],
+          "tyre_diameter (37 in)": [
+            0.92,
+            0.94
+          ],
+          "tyre_width (estimate)": [
+            0.3,
+            0.34
+          ],
+          "rim_diameter (17 in)": [
+            0.43,
+            0.43
+          ],
+          "suspension_travel": [
+            0.35,
+            0.35
+          ],
+          "ground_clearance (one source, Ford)": [
+            0.4,
+            0.4
+          ],
+          "track_centre_to_centre (estimate: width minus tyre width)": [
+            1.95,
+            2
+          ]
+        },
+        "ratios": {
+          "wheelbase/length": [
+            0.62,
+            0.72
+          ],
+          "height/width": [
+            0.79,
+            0.85
+          ],
+          "width/length": [
+            0.47,
+            0.55
+          ],
+          "tyre_diameter/height": [
+            0.48,
+            0.52
+          ],
+          "tyre_diameter/wheelbase": [
+            0.31,
+            0.32
+          ],
+          "ground_clearance/height": [
+            0.2,
+            0.24
+          ],
+          "front_overhang/length (estimate)": [
+            0.13,
+            0.18
+          ],
+          "rear_overhang/length (estimate)": [
+            0.12,
+            0.2
+          ],
+          "cabin_width/overall_width (estimate)": [
+            0.6,
+            0.7
+          ]
+        },
+        "landmarks": [
+          {
+            "name": "NOTE",
+            "at": "No orthographic blueprint of any T1+ car was found. The spec-sheet dimensions are sourced; every landmark fraction below is my estimate from the general side-profile proportions of these cars."
+          },
+          {
+            "name": "rear axle",
+            "at": "0.15 to 0.20 of length from the rear; wheel centre at 0.25 of height (tyre radius 0.47 m)"
+          },
+          {
+            "name": "front axle",
+            "at": "0.82 to 0.86 of length from the rear; same centre height"
+          },
+          {
+            "name": "nose tip / front bash plate",
+            "at": "1.0 of length; underside rises steeply from 0.22 of height at the front axle to 0.35 to 0.45 at the tip"
+          },
+          {
+            "name": "bonnet line",
+            "at": "0.50 to 0.55 of height at the front axle, rising to 0.60 to 0.65 at the windscreen base"
+          },
+          {
+            "name": "windscreen base",
+            "at": "0.60 to 0.66 of length from the rear, 0.60 to 0.65 of height"
+          },
+          {
+            "name": "windscreen top / roof start",
+            "at": "0.50 to 0.55 of length from the rear, 0.92 to 0.96 of height; screen raked 40 to 50 degrees from horizontal, nearly flat glass"
+          },
+          {
+            "name": "A pillar foot",
+            "at": "0.62 of length from the rear, at the beltline"
+          },
+          {
+            "name": "B pillar (door rear edge)",
+            "at": "0.40 to 0.45 of length from the rear"
+          },
+          {
+            "name": "roof peak and roof scoop",
+            "at": "0.42 to 0.50 of length from the rear, 1.0 of height (the scoop is the top)"
+          },
+          {
+            "name": "roof end / C pillar",
+            "at": "0.28 to 0.35 of length from the rear, then the rear deck drops to 0.60 to 0.70 of height"
+          },
+          {
+            "name": "beltline (side window base)",
+            "at": "0.60 to 0.65 of height; side windows are short, only 0.20 to 0.25 of height tall"
+          },
+          {
+            "name": "sill / flat floor",
+            "at": "0.20 to 0.24 of height (about 0.40 m off the ground)"
+          },
+          {
+            "name": "wheel arch top",
+            "at": "0.58 to 0.64 of height, with a 0.12 to 0.20 m gap above the tyre for travel"
+          },
+          {
+            "name": "fender crown",
+            "at": "at each axle, 0.60 to 0.68 of height, at or above the bonnet line; outer face at full width (1.15 m from centre)"
+          },
+          {
+            "name": "tail / ducktail lip",
+            "at": "0 to 0.05 of length from the rear, 0.60 to 0.72 of height; the tail is cut off high, with open space below"
+          },
+          {
+            "name": "spare wheels",
+            "at": "0.08 to 0.30 of length from the rear, lying flat or upright behind the cabin at 0.35 to 0.60 of height"
+          },
+          {
+            "name": "cabin width",
+            "at": "glasshouse is 0.60 to 0.70 of overall width, centred; fenders stand 0.30 to 0.40 m outboard of the cabin sides"
+          }
+        ],
+        "anatomy": [
+          {
+            "part": "main body skin",
+            "what": "short, tall, wide carbon shell over a tube frame: 4.1 to 4.9 m long, 2.3 m wide, slab sides pinched in at the doors between swollen fenders",
+            "joins": "single skin for the one-piece family: fenders blend into bonnet and doors with a concave valley, no air gap; panel seams are 8 to 15 mm cuts at bonnet, doors and rear clamshell"
+          },
+          {
+            "part": "nose / bonnet",
+            "what": "short, steeply chamfered nose with a high approach angle; underside rakes up from the front axle; bonnet carries large radiator-exit vents or louvres. For the Jackal, stretch it to a point but keep the raked underside",
+            "joins": "bonnet is a lift-off panel with pin latches standing proud; seam runs along the inner fender valley"
+          },
+          {
+            "part": "front skid / bash plate",
+            "what": "bare metal plate under the nose, about 0.6 to 0.8 of body width, angled 30 to 40 degrees",
+            "joins": "bolted under the nose, 10 to 20 mm proud, visible bolt heads"
+          },
+          {
+            "part": "fenders",
+            "what": "four tall swells peaking over each axle at full width, with round arches cut 0.12 to 0.20 m clear of 0.94 m tyres",
+            "joins": "blend into the body skin; arch lip is a rolled or flared edge 10 to 30 mm proud"
+          },
+          {
+            "part": "cabin / visor glasshouse",
+            "what": "narrow two-seat cell, 0.6 to 0.7 of body width, with a raked near-flat windscreen, short slit side windows and roof at full height",
+            "joins": "rises out of the body at the beltline; windscreen inset 10 to 15 mm in its frame; doors are carbon panels with external hinges and pull latches"
+          },
+          {
+            "part": "roof scoop",
+            "what": "box or wedge intake on the roof centre line, 0.3 to 0.5 m wide, 0.10 to 0.15 m tall, open to the front",
+            "joins": "stands proud of the roof, dark inside"
+          },
+          {
+            "part": "roll cage",
+            "what": "tube frame visible through the glass: A-pillar tubes, roof hoop, diagonal braces, 40 to 50 mm tube",
+            "joins": "inside the glasshouse, set 20 to 40 mm behind the glass"
+          },
+          {
+            "part": "rear deck / tail",
+            "what": "deck drops behind the cabin and ends in a high cut-off tail with a small lip or ducktail spoiler; rear is largely open below",
+            "joins": "rear clamshell is a lift-off panel; ducktail blends from the deck and ends in a crisp edge"
+          },
+          {
+            "part": "spare wheels",
+            "what": "two full-size 37 in spares behind the cabin, upright side by side or flat in the deck",
+            "joins": "sunk into a recess or strapped to the frame, visible through open panels or from the rear"
+          },
+          {
+            "part": "exposed rear suspension",
+            "what": "long double wishbones each side, twin coil-over dampers with remote reservoirs per wheel, driveshafts and frame tubes visible under and behind the tail",
+            "joins": "arms run from the central frame to the wheel upright; dampers lean inward from the lower arm to the upper frame"
+          },
+          {
+            "part": "front suspension",
+            "what": "double wishbones with twin dampers per wheel, partly visible through the arch gap",
+            "joins": "hidden behind the fender skin except inside the arch"
+          },
+          {
+            "part": "wheels and tyres",
+            "what": "0.94 m diameter, 0.30 to 0.34 m wide block-tread tyres with tall sidewalls on 17 in (0.43 m) rims, rim about 0.46 of tyre diameter, beadlock ring or simple multi-spoke",
+            "joins": "sit inside the arch with the outer face near flush with the fender. Parts are named wheel_front_left and wheel_front_right; the request's 'wheel_r' was cut off, so the rear names are presumably wheel_rear_left and wheel_rear_right (the vehicle kit's standard names)"
+          },
+          {
+            "part": "lamps",
+            "what": "small slim LED headlamps high on the nose corners, plus a light bar or pod lights on the nose or roof edge; small high tail lamps and a high dust light",
+            "joins": "inset 10 to 20 mm in dark recesses"
+          },
+          {
+            "part": "side intakes and vents",
+            "what": "cooling openings behind the doors or on the rear flanks, and louvred vents on bonnet and fender tops",
+            "joins": "cut in, dark inside, mesh or bars set back"
+          },
+          {
+            "part": "small fittings",
+            "what": "tow straps front and rear, bonnet pins, wiper, mirrors on stalks, roof antenna, sand ladders or a jack strapped to the flank or deck, side exhaust exit near a sill or the tail",
+            "joins": "all stand proud; strapped or bolted on"
+          },
+          {
+            "part": "mud flaps",
+            "what": "flat flexible flaps behind each wheel, about tyre width, hanging to 0.15 of height",
+            "joins": "hang from the rear arch edge"
+          }
+        ],
+        "constants": [
+          "Width is very close to 2.3 m and the wheelbase 2.9 to 3.0 m on every example",
+          "37 in (0.94 m) tyres on 17 in rims, about half the car's height",
+          "350 mm suspension travel, so a big gap above each tyre and about 0.4 m of ground clearance",
+          "Very short overhangs with steeply raked undersides front and rear",
+          "Narrow two-seat cabin set between fenders that are much wider than it",
+          "Tube frame with carbon body panels and a visible roll cage",
+          "Double wishbones with twin dampers per wheel",
+          "Full-size spare wheels carried behind the cabin",
+          "Roof-mounted air intake",
+          "Metal skid plate under the nose",
+          "Flat floor, high sills, short side windows",
+          "Tow straps, bonnet pins, mud flaps"
+        ],
+        "varies": [
+          {
+            "part": "overall length",
+            "aspect": "short buggy-like to long pickup-like body",
+            "styles": [
+              "compact coupe",
+              "pickup silhouette"
+            ],
+            "range": [
+              4.14,
+              4.86
+            ]
+          },
+          {
+            "part": "height",
+            "aspect": "roof and scoop height",
+            "styles": [
+              "low",
+              "tall"
+            ],
+            "range": [
+              1.81,
+              1.95
+            ]
+          },
+          {
+            "part": "rear body",
+            "aspect": "how the tail is closed",
+            "styles": [
+              "fastback coupe tail",
+              "pickup bed with open spares",
+              "open frame with minimal panels"
+            ],
+            "range": null
+          },
+          {
+            "part": "nose",
+            "aspect": "shape and lamp graphic",
+            "styles": [
+              "blunt truck grille",
+              "pointed wedge",
+              "open slatted nose"
+            ],
+            "range": null
+          },
+          {
+            "part": "spare wheels",
+            "aspect": "mounting",
+            "styles": [
+              "upright side by side",
+              "flat in deck",
+              "hidden under side panels"
+            ],
+            "range": null
+          },
+          {
+            "part": "cooling",
+            "aspect": "where the radiators breathe",
+            "styles": [
+              "roof scoop to rear radiators",
+              "bonnet vents",
+              "side flank intakes"
+            ],
+            "range": null
+          },
+          {
+            "part": "rims",
+            "aspect": "design",
+            "styles": [
+              "beadlock ring",
+              "multi-spoke",
+              "near-disc"
+            ],
+            "range": null
+          },
+          {
+            "part": "body panels",
+            "aspect": "how much is skinned",
+            "styles": [
+              "fully skinned",
+              "minimal panels with exposed frame"
+            ],
+            "range": null
+          }
+        ],
+        "signature": "A short, very wide, tall-riding coupe on huge 37-inch block tyres with long-travel suspension showing in big arch gaps, a narrow cage-filled cabin pinched between swollen fenders, a steeply raked skid-plated nose, a roof scoop and spare wheels at the back.",
+        "researched": "2026-12-08",
+        "made": true
+      }
+    }
+  }
+}

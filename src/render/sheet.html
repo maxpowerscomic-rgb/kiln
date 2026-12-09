@@ -1,0 +1,204 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<script type="importmap">{ "imports": { "three": "/node_modules/three/build/three.module.js", "three/addons/": "/node_modules/three/examples/jsm/", "three/examples/jsm/": "/node_modules/three/examples/jsm/" } }</script>
+</head><body style="margin:0;background:#222">
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { studioEnvironment } from '/src/fx/env.js';
+import { attachFx } from '/src/fx/runtime.js';
+import { applyToon, wantsToon } from '/src/fx/toon.js';
+import { bake } from '/src/render/bake.js';
+import { bakeCards } from '/src/render/cardbake.js';
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.NeutralToneMapping;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
+const loader = new GLTFLoader();
+// A neutral room to reflect, so chrome, pearl and gem finishes have something to show.
+const ENV = studioEnvironment(renderer);
+
+// The standard studio: soft sky, warm key from front-left-top, cool fill, contact shadow.
+function studio(scene, radius, floorY) {
+  scene.environment = ENV; scene.environmentIntensity = 0.5;
+  scene.add(new THREE.HemisphereLight(0xe8f0ff, 0x6a6258, 1.0));
+  const key = new THREE.DirectionalLight(0xfff1dc, 2.4); key.position.set(-0.6, 1.0, 0.8).multiplyScalar(radius * 6);
+  key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.bias = -0.0004; key.shadow.normalBias = 0.01;
+  const c = key.shadow.camera; c.left = c.bottom = -radius * 2; c.right = c.top = radius * 2; c.near = 0.01; c.far = radius * 20;
+  scene.add(key);
+  const fill = new THREE.DirectionalLight(0xbfd4ff, 0.7); fill.position.set(1, 0.4, -0.6).multiplyScalar(radius * 6); scene.add(fill);
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(radius * 3, 48), new THREE.ShadowMaterial({ opacity: 0.25 }));
+  floor.rotation.x = -Math.PI / 2; floor.position.y = floorY; floor.receiveShadow = true; floor.name = '__floor';
+  scene.add(floor);
+}
+
+const VIEW = {
+  '3/4':   { az: 35, el: 22 },
+  'front': { az: 0, el: 0, ortho: true },
+  'side':  { az: 90, el: 0, ortho: true },
+  'top':   { az: 0, el: 90, ortho: true },
+  'back':  { az: 215, el: 22 },
+  'wire':  { az: 35, el: 22, wire: true },
+  'silhouette': { az: 0, el: 0, ortho: true, sil: true },
+  'parts': { az: 35, el: 22, parts: true },
+  'low':   { az: 25, el: -12 },
+  'close': { az: 35, el: 22, zoom: 2.2 },
+  'open':  { az: 30, el: 38, open: true },          // every hinge and slide at the end of its travel, seen from above: shows the inside
+  'pieces': { az: 35, el: 22, pieces: 0.55, zoom: 0.7 },          // a breakable item's pieces pulled apart: shows the shards and their inside faces
+  'cracks': { az: 35, el: 22, pieces: 0, tint: true },            // the pieces in place, one colour each: shows where it will crack
+};
+const DEFAULT_VIEWS = ['3/4', 'front', 'side', 'top', 'back', 'wire', 'silhouette', 'parts'];
+
+const piecesOf = new WeakMap();          // a breakable item's pieces (the model file's second scene)
+async function load(url, lod = 0) {
+  const g = await loader.loadAsync(url);
+  // A lighter level of detail is its own scene, "kiln_lod<N>" (see src/lod.js).
+  if (lod) { const s = (g.scenes || []).find((x) => x.name === 'kiln_lod' + lod); if (!s) throw new Error(`${url}: no level of detail ${lod}`); return s; }
+  const set = (g.scenes || []).find((s) => { let has = false; if (s !== g.scene) s.traverse((o) => { if (o.userData?.kilnPiece) has = true; }); return has; });
+  if (set) piecesOf.set(g.scene, set);
+  return g.scene;
+}
+
+window.renderSheet = async (rows, { views, cell }) => {
+  views = views || DEFAULT_VIEWS;
+  const models = await Promise.all(rows.map((r) => load(r.url, r.lod)));
+  const info = models.map((m) => { m.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(m); return { b, c: b.getCenter(new THREE.Vector3()), s: b.getSize(new THREE.Vector3()) }; });
+  const radius = Math.max(...info.map((i) => i.s.length() / 2)) * 1.08;
+  const LW = 170, HH = 30;
+  const sheet = document.createElement('canvas'); sheet.width = LW + views.length * cell; sheet.height = HH + rows.length * cell;
+  const ctx = sheet.getContext('2d');
+  ctx.fillStyle = '#1d2024'; ctx.fillRect(0, 0, sheet.width, sheet.height);
+  ctx.font = '600 15px -apple-system, Helvetica, sans-serif'; ctx.fillStyle = '#e6e8eb'; ctx.textBaseline = 'middle';
+  views.forEach((v, i) => ctx.fillText(v, LW + i * cell + 10, HH / 2));
+  renderer.setSize(cell, cell, false);
+
+  for (let r = 0; r < rows.length; r++) {
+    const y0 = HH + r * cell;
+    ctx.fillStyle = '#e6e8eb'; ctx.font = '600 14px -apple-system, Helvetica, sans-serif';
+    wrap(ctx, rows[r].label, 10, y0 + 22, LW - 16, 18);
+    if (rows[r].stats) { ctx.fillStyle = '#9aa3ad'; ctx.font = '12px -apple-system, Helvetica, sans-serif'; wrap(ctx, rows[r].stats, 10, y0 + 80, LW - 16, 16); }
+    const model = models[r], { b, c } = info[r];
+    if (wantsToon(model)) applyToon(model);
+    const meshes = []; model.traverse((o) => { if (o.isMesh && !o.userData.kilnOutline) { o.castShadow = true; o.receiveShadow = true; meshes.push(o); } });
+    const fxh = attachFx(model); fxh.setTime(1.37);
+    const original = meshes.map((m) => m.material);
+    for (let v = 0; v < views.length; v++) {
+      // "view@f" aims at fraction f of the height (zoom 3); "view@fxz" sets zoom z too. e.g. "3/4@0.85x4"
+      // "view#part" is a close-up of one named part, seen from the side of the model it sits on. e.g. "3/4#lock"
+      const [spec, focus] = views[v].split('#'), [vn, at] = spec.split('@'); const V = { ...(VIEW[vn] || VIEW['3/4']) };
+      const scene = new THREE.Scene(); scene.add(model);
+      studio(scene, radius, b.min.y);
+      const target = c.clone();
+      if (at) { const [f, z] = at.split('x'); target.y = b.min.y + (+f) * (b.max.y - b.min.y); V.zoom = +(z || 3); }
+      const fm = focus ? meshes.filter((m) => m.name === focus || m.name === focus + '__lod' + (rows[r].lod || 0)) : [];
+      if (fm.length) {
+        const pb = new THREE.Box3(); fm.forEach((m) => pb.expandByObject(m)); pb.getCenter(target);
+        V.zoom = Math.max(1, Math.min(7, radius / (pb.getSize(new THREE.Vector3()).length() / 2 * 1.45)));
+        const out = target.clone().sub(c); out.y = 0;
+        if (out.length() > radius * 0.06) { V.az = THREE.MathUtils.radToDeg(Math.atan2(out.x, out.z)) + 22; V.el = 16; }
+      }
+      let cam;
+      const az = THREE.MathUtils.degToRad(V.az), el = THREE.MathUtils.degToRad(Math.min(89.9, V.el));
+      const dir = new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));
+      const zoom = V.zoom || 1;
+      if (V.ortho) { const h = radius / zoom; cam = new THREE.OrthographicCamera(-h, h, h, -h, 0.001, radius * 20); }
+      else { cam = new THREE.PerspectiveCamera(30, 1, 0.001, radius * 40); }
+      const dist = V.ortho ? radius * 5 : (radius / zoom) / Math.sin(THREE.MathUtils.degToRad(15));
+      cam.position.copy(target).addScaledVector(dir, dist); cam.lookAt(target);
+      if (V.el >= 89) { cam.up.set(0, 0, -1); cam.lookAt(target); }
+      scene.background = new THREE.Color(V.sil ? 0xffffff : 0xc9ced4);
+      fxh.setVisible(!(V.sil || V.parts || V.wire));
+      if (V.sil) { meshes.forEach((m) => (m.material = new THREE.MeshBasicMaterial({ color: 0x111111 }))); }
+      if (V.sil || V.el >= 89) scene.getObjectByName('__floor').visible = false;
+      if (V.parts) meshes.forEach((m, i) => (m.material = new THREE.MeshStandardMaterial({ color: new THREE.Color().setHSL((i * 0.618) % 1, 0.6, 0.55), roughness: 0.7 })));
+      let wire;
+      if (V.wire) { wire = new THREE.Group(); meshes.forEach((m) => { const w = new THREE.LineSegments(new THREE.WireframeGeometry(m.geometry), new THREE.LineBasicMaterial({ color: 0x10151c, transparent: true, opacity: 0.45 })); m.matrixWorld.decompose(w.position, w.quaternion, w.scale); wire.add(w); }); scene.add(wire); }
+      let shards = null;
+      if (V.pieces !== undefined && piecesOf.has(model)) {
+        shards = new THREE.Group(); let n = 0;
+        piecesOf.get(model).traverse((o) => {
+          const d = o.userData?.kilnPiece; if (!d) return;
+          const p = o.clone(true); p.position.set(...d.o).addScaledVector(new THREE.Vector3(...d.com).sub(c), V.pieces);
+          const tint = new THREE.MeshStandardMaterial({ color: new THREE.Color().setHSL((n++ * 0.618) % 1, 0.62, 0.56), roughness: 0.7 });
+          p.traverse((m) => { if (m.isMesh) { m.castShadow = m.receiveShadow = true; if (V.tint) m.material = tint; } });
+          shards.add(p);
+        });
+        scene.add(shards); model.visible = false;
+      }
+      const posed = [];
+      if (V.open) model.traverse((o) => { const j = o.userData?.kilnJoint; if (!j || j.type === 'spin') return; posed.push([o, o.quaternion.clone(), o.position.clone()]);
+        if (j.type === 'slide') o.position.set(...(j.rest || j.pivot)).addScaledVector(new THREE.Vector3(...j.axis), j.range[1]); else o.quaternion.setFromAxisAngle(new THREE.Vector3(...j.axis), (j.range[1] * Math.PI) / 180); });
+      renderer.render(scene, cam);
+      for (const [o, q, p] of posed) { o.quaternion.copy(q); o.position.copy(p); }
+      ctx.drawImage(renderer.domElement, LW + v * cell, y0);
+      if (V.parts) {
+        ctx.font = '600 11px -apple-system, Helvetica, sans-serif';
+        meshes.forEach((m, i) => {
+          const pc = new THREE.Box3().setFromObject(m).getCenter(new THREE.Vector3()).project(cam);
+          const x = LW + v * cell + (pc.x * 0.5 + 0.5) * cell, yy = y0 + (-pc.y * 0.5 + 0.5) * cell;
+          const t = m.name || '?'; const w = ctx.measureText(t).width + 8;
+          ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.fillRect(x - w / 2, yy - 8, w, 16);
+          ctx.fillStyle = '#111'; ctx.fillText(t, x - w / 2 + 4, yy);
+        });
+      }
+      meshes.forEach((m, i) => (m.material = original[i]));
+      if (wire) scene.remove(wire);
+      if (shards) { scene.remove(shards); model.visible = true; }
+      scene.remove(model);
+    }
+    ctx.strokeStyle = '#3a3f46'; ctx.beginPath(); ctx.moveTo(0, y0 + cell - 0.5); ctx.lineTo(sheet.width, y0 + cell - 0.5); ctx.stroke();
+  }
+  return sheet.toDataURL('image/png');
+};
+
+function wrap(ctx, text, x, y, w, lh) {
+  const words = String(text).split(/(?<=[\s·_/-])/); let line = '';
+  for (const wd of words) { if (ctx.measureText(line + wd).width > w && line) { ctx.fillText(line.trim(), x, y); y += lh; line = wd; } else line += wd; }
+  if (line) ctx.fillText(line.trim(), x, y);
+}
+
+window.renderPalette = (sw) => {
+  const C = 8, S = 120, cv = document.createElement('canvas'); cv.width = C * S; cv.height = Math.ceil(sw.length / C) * S;
+  const ctx = cv.getContext('2d');
+  sw.forEach(([name, a, b, mid], i) => {
+    const x = (i % C) * S, y = Math.floor(i / C) * S, g = ctx.createLinearGradient(0, y, 0, y + S);
+    g.addColorStop(0, a); if (mid) g.addColorStop(0.5, mid); g.addColorStop(1, b); ctx.fillStyle = g; ctx.fillRect(x, y, S, S);
+    ctx.font = '600 13px -apple-system, Helvetica, sans-serif'; const w = ctx.measureText(name).width + 8;
+    ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(x + 4, y + S - 24, w, 19); ctx.fillStyle = '#fff'; ctx.fillText(name, x + 8, y + S - 10);
+  });
+  return cv.toDataURL('image/png');
+};
+
+/**
+ * How closely model A's outline matches model B's, from the front, side and top.
+ * Both are drawn in their own coordinates (a match test is modelled in the reference's space).
+ * Returns the overlap (intersection over union) per view, 0..1, and each model's triangle count.
+ */
+window.matchScore = async (urlA, urlB) => {
+  const [A, B] = await Promise.all([load(urlA), load(urlB)]);
+  const box = new THREE.Box3(); for (const m of [A, B]) { m.updateMatrixWorld(true); box.union(new THREE.Box3().setFromObject(m)); }
+  const c = box.getCenter(new THREE.Vector3()), r = box.getSize(new THREE.Vector3()).length() / 2 * 1.05, S = 256;
+  renderer.setSize(S, S, false);
+  const black = new THREE.MeshBasicMaterial({ color: 0x000000 });
+  const cv = document.createElement('canvas'); cv.width = cv.height = S; const ctx = cv.getContext('2d', { willReadFrequently: true });
+  const mask = (model, dir, up) => {
+    const scene = new THREE.Scene(); scene.background = new THREE.Color(0xffffff); scene.add(model); scene.overrideMaterial = black;
+    const cam = new THREE.OrthographicCamera(-r, r, r, -r, 0.001, r * 20); cam.up.copy(up); cam.position.copy(c).addScaledVector(dir, r * 5); cam.lookAt(c);
+    renderer.render(scene, cam); ctx.drawImage(renderer.domElement, 0, 0, S, S); scene.remove(model);
+    const d = ctx.getImageData(0, 0, S, S).data, m = new Uint8Array(S * S); for (let i = 0; i < m.length; i++) m[i] = d[i * 4] < 128 ? 1 : 0; return m;
+  };
+  const tris = (m) => { let t = 0; m.traverse((o) => { if (o.isMesh) t += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; }); return t; };
+  const views = {}, Y = new THREE.Vector3(0, 1, 0);
+  for (const [name, dir, up] of [['front', new THREE.Vector3(0, 0, 1), Y], ['side', new THREE.Vector3(1, 0, 0), Y], ['top', new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, -1)]]) {
+    const a = mask(A, dir, up), b = mask(B, dir, up); let inter = 0, uni = 0;
+    for (let i = 0; i < a.length; i++) { inter += a[i] & b[i]; uni += a[i] | b[i]; }
+    views[name] = uni ? inter / uni : 0;
+  }
+  return { views, trisA: tris(A), trisB: tris(B) };
+};
+
+window.kilnBake = (job) => bake(renderer, job);
+window.kilnBakeCards = (job) => bakeCards(renderer, job);
+window.kilnReady = true;
+</script></body></html>

@@ -1,0 +1,25 @@
+{
+  "name": "kiln",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "kiln": "./bin/kiln.js"
+  },
+  "scripts": {
+    "view": "vite --config viewer/vite.config.js",
+    "mcp": "node mcp/server.js"
+  },
+  "dependencies": {
+    "@gltf-transform/core": "^4.5.1",
+    "@gltf-transform/extensions": "^4.5.1",
+    "@gltf-transform/functions": "^4.5.1",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "manifold-3d": "^3.5.5",
+    "meshoptimizer": "^1.3.0",
+    "playwright-core": "^1.65.1",
+    "pngjs": "^7.0.0",
+    "three": "^0.187.0",
+    "vite": "^8.4.0",
+    "zod": "^4.6.7"
+  }
+}

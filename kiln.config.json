@@ -1,0 +1,8 @@
+{
+  "oversight": true,
+  "trace": false,
+  "builderEffort": "auto",
+  "builderModel": "claude-sonnet-5-5",
+  "assisted": true,
+  "criticModel": "claude-fable-5-2"
+}

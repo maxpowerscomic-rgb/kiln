@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Kiln replay</title>
+<style>
+  html, body { margin: 0; background: #0d0e11; overflow: hidden; }
+  #f { position: relative; width: 1280px; height: 720px; overflow: hidden; background: radial-gradient(1100px 620px at 56% 44%, #2a2e35 0%, #16181c 62%, #0d0e11 100%); font-family: -apple-system, "SF Pro Display", "Inter", "Helvetica Neue", sans-serif; color: #f1ede6; -webkit-font-smoothing: antialiased; }
+  #c { position: absolute; inset: 0; width: 1280px; height: 720px; }
+  .abs { position: absolute; }
+  #head { left: 40px; top: 28px; right: 40px; display: flex; align-items: baseline; gap: 14px; }
+  #head b { font-size: 26px; font-weight: 620; letter-spacing: -.4px; } #head i { color: #f0a04b; font-style: normal; font-size: 22px; } #head span { color: #a9a59c; font-size: 16px; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #brand { color: #6d7078; font-size: 13px; letter-spacing: 1.2px; text-transform: uppercase; }
+  #code { left: 40px; top: 86px; width: 420px; height: 520px; border-radius: 16px; background: rgba(19,21,25,.9); border: 1px solid #2c3037; overflow: hidden; font: 12.5px/19px "SF Mono", Menlo, monospace; color: #7c828c; box-shadow: 0 20px 60px rgba(0,0,0,.4); }
+  #code .hd { height: 34px; display: flex; align-items: center; gap: 7px; padding: 0 14px; border-bottom: 1px solid #2c3037; color: #9da2aa; font-family: -apple-system, sans-serif; font-size: 12.5px; }
+  #code .hd u { width: 9px; height: 9px; border-radius: 50%; background: #3a3e46; display: inline-block; }
+  #lines { position: absolute; left: 0; right: 0; top: 40px; } #lines div { white-space: pre; padding: 0 14px; height: 19px; overflow: hidden; }
+  #lines .on { background: rgba(240,160,75,.16); color: #ffd9a8; box-shadow: inset 3px 0 #f0a04b; }
+  #bar { left: 40px; right: 40px; bottom: 34px; display: flex; align-items: center; gap: 16px; }
+  #ver { font-size: 20px; font-weight: 600; min-width: 96px; color: #f0a04b; } #note { flex: 1; font-size: 17px; color: #cfcbc3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #track { position: absolute; left: 40px; right: 40px; bottom: 18px; height: 3px; border-radius: 2px; background: #2c3037; } #fill { height: 100%; border-radius: 2px; background: #f0a04b; }
+  #stats { right: 48px; top: 96px; z-index: 2; text-align: right; font-size: 15px; line-height: 26px; color: #a9a59c; } #stats b { color: #f1ede6; font-size: 20px; font-weight: 600; }
+  #vars { left: 0; right: 0; bottom: 64px; display: flex; justify-content: center; gap: 14px; }
+  .vc { width: 190px; border-radius: 13px; background: rgba(27,29,34,.95); border: 1px solid #343840; padding: 6px 6px 8px; box-sizing: border-box; text-align: center; font-size: 11.5px; color: #a9a59c; line-height: 1.35; }
+  .vc img { width: 100%; border-radius: 8px; display: block; margin-bottom: 6px; background: #c9ced6; }
+  .vlab { text-align: center; font-size: 12.5px; color: #7c828c; letter-spacing: .6px; text-transform: uppercase; }
+  .vc { transition: none; }
+  #vt { left: 0; right: 0; bottom: 258px; text-align: center; font-size: 15px; color: #a9a59c; letter-spacing: .3px; }
+</style>
+</head>
+<body>
+<div id="f">
+  <canvas id="c" width="1280" height="720"></canvas>
+  <div class="abs" id="head"><i>◆</i><b id="title"></b><span id="prompt"></span><em id="brand">Kiln build replay</em></div>
+  <div class="abs" id="code"><div class="hd"><u></u><u></u><u></u>&nbsp; <span id="file"></span></div><div id="lines"></div></div>
+  <div class="abs" id="stats"></div>
+  <div class="abs vlab" id="view0">this side</div>
+  <div class="abs vlab" id="view1">opposite side</div>
+  <div class="abs" id="vt"></div>
+  <div class="abs" id="vars"></div>
+  <div class="abs" id="bar"><div id="ver"></div><div id="note"></div></div>
+  <div class="abs" id="track"><div id="fill"></div></div>
+</div>
+<script type="module" src="./replay.js"></script>
+</body>
+</html>

@@ -1,0 +1,280 @@
+{
+  "family": "tree",
+  "subtypes": {
+    "weeping willow": {
+      "reference": {
+        "examples": [
+          "Babylon weeping willow (Salix babylonica)",
+          "Golden weeping willow (Salix x sepulcralis 'Chrysocoma' / S. alba 'Tristis')",
+          "Wisconsin / Thurlow weeping willow (Salix x pendulina)",
+          "Large open-grown park specimen (Portland tree inventory: 18 m tall, 16.5 m spread, 4.2 m trunk girth)"
+        ],
+        "sources": [
+          "https://edis.ifas.ufl.edu/publication/ST576",
+          "https://www.rhs.org.uk/plants/66012/salix-babylonica/details",
+          "https://www.rhs.org.uk/plants/81798/salix-sepulcralis-var-chrysocoma/details",
+          "https://dendro.cnre.vt.edu/dendrology/syllabus/factsheet.cfm?ID=131",
+          "https://www.portland.gov/trees/salix-babylonica",
+          "https://en.wikipedia.org/wiki/Salix_%27Chrysocoma%27",
+          "https://landscapeplants.oregonstate.edu/plants/salix-babylonica",
+          "https://extension.okstate.edu/programs/plant-id/plant-profiles/weeping-willow"
+        ],
+        "dims_m": {
+          "height": [
+            9,
+            18
+          ],
+          "crown_spread": [
+            9,
+            16.5
+          ],
+          "trunk_diameter_at_chest": [
+            0.5,
+            1.3
+          ],
+          "clear_trunk_height_to_first_fork": [
+            1.5,
+            3.5
+          ],
+          "root_flare_diameter": [
+            1,
+            2.2
+          ],
+          "main_scaffold_limb_length": [
+            3,
+            7
+          ],
+          "hanging_curtain_length": [
+            3,
+            9
+          ],
+          "curtain_hem_above_ground": [
+            0,
+            2
+          ],
+          "leaf_length": [
+            0.075,
+            0.15
+          ],
+          "leaf_width": [
+            0.01,
+            0.013
+          ]
+        },
+        "ratios": {
+          "spread_to_height": [
+            0.9,
+            1.2
+          ],
+          "trunk_diameter_to_height": [
+            0.05,
+            0.09
+          ],
+          "clear_trunk_to_height": [
+            0.15,
+            0.25
+          ],
+          "crown_depth_to_height": [
+            0.8,
+            0.95
+          ],
+          "curtain_length_to_height": [
+            0.4,
+            0.7
+          ],
+          "hem_height_to_height": [
+            0,
+            0.15
+          ],
+          "widest_point_height_fraction": [
+            0.45,
+            0.6
+          ],
+          "root_flare_to_trunk_diameter": [
+            1.5,
+            2
+          ],
+          "scaffold_limb_to_trunk_diameter": [
+            0.35,
+            0.55
+          ]
+        },
+        "landmarks": [
+          {
+            "name": "root flare",
+            "at": "ground level, centred; 1.5 to 2 times the trunk diameter, fading out by 0.05 of height"
+          },
+          {
+            "name": "main fork",
+            "at": "0.15 to 0.25 of height, on the trunk axis (often leaning slightly off centre)"
+          },
+          {
+            "name": "scaffold limb elbows (where upward limbs turn outward and over)",
+            "at": "0.55 to 0.75 of height, 0.25 to 0.4 of the spread out from the axis"
+          },
+          {
+            "name": "crown top",
+            "at": "1.0 of height, a broad rounded dome, not a point; within 0.1 of spread of the axis"
+          },
+          {
+            "name": "widest point of the canopy",
+            "at": "0.45 to 0.6 of height, 0.5 of spread out from the axis"
+          },
+          {
+            "name": "curtain hem",
+            "at": "0 to 0.15 of height, a ragged ring at 0.35 to 0.5 of spread out from the axis; pulled in slightly from the widest point"
+          },
+          {
+            "name": "hollow under the canopy",
+            "at": "from the ground to about 0.5 of height around the trunk; trunk visible through gaps in the curtain"
+          }
+        ],
+        "anatomy": [
+          {
+            "part": "trunk",
+            "what": "Short, stout, slightly leaning or curved column, 0.05 to 0.09 of tree height in diameter, only 0.15 to 0.25 of tree height before it forks; grey-brown, deeply furrowed bark with long ridges.",
+            "joins": "Blends into the root flare below and splits into the scaffold limbs above with no clean collar."
+          },
+          {
+            "part": "root flare",
+            "what": "Low buttressed swelling of 3 to 5 surface roots, 1.5 to 2 times the trunk diameter wide, very shallow.",
+            "joins": "Blends into the trunk; sinks into the ground."
+          },
+          {
+            "part": "scaffold limbs",
+            "what": "3 to 5 thick limbs, each about 0.35 to 0.55 of the trunk diameter, rising at 30 to 60 degrees from vertical, then arching outward; short and stumpy relative to the crown.",
+            "joins": "Blend out of the fork; their upper ends are buried inside the canopy mass."
+          },
+          {
+            "part": "secondary branches",
+            "what": "Each limb splits into 2 to 3 arching branches that go up, out and over like a fountain, tips turning down at 0.6 to 0.9 of height.",
+            "joins": "Blend from the limbs; mostly hidden inside the foliage dome, visible only from below."
+          },
+          {
+            "part": "crown dome",
+            "what": "Broad rounded cap of foliage over the top 0.3 to 0.4 of the height, as wide as or wider than the tree is tall, lumpy and built from 4 to 7 overlapping mounds, one per limb.",
+            "joins": "Sits over the limb ends; flows straight down into the curtains with no step."
+          },
+          {
+            "part": "weeping curtains",
+            "what": "Long vertical hanging strands of branchlets, 0.4 to 0.7 of tree height long, grouped into 8 to 14 tassel-like clumps around the perimeter, each tapering to a ragged pointed lower end; they hang plumb, not angled.",
+            "joins": "Hang from the outer edge and underside of the dome; clumps overlap their neighbours, with dark gaps between."
+          },
+          {
+            "part": "branchlets (twigs)",
+            "what": "Very thin, flexible, whip-like, yellow-green to golden-yellow or olive-brown, 1 to 3 m long, unbranched for most of their length.",
+            "joins": "Too thin to model one by one; treat them as the surface of the curtain clumps."
+          },
+          {
+            "part": "leaves",
+            "what": "Narrow lance shapes 7.5 to 15 cm long and 1 to 1.3 cm wide, finely toothed, light green above, grey-green below, alternate along the branchlets and hanging downward.",
+            "joins": "Too small to model; give colour and vertical streak direction to the curtains."
+          },
+          {
+            "part": "inner hollow",
+            "what": "Open, shaded, tent-like space around the trunk under the dome, roughly 0.5 of height tall.",
+            "joins": "Bounded by the curtains; the trunk and limb undersides are visible inside."
+          }
+        ],
+        "constants": [
+          "Single short stout trunk that forks low (within the bottom quarter of the height) into a few heavy limbs",
+          "Limbs rise and arch outward first, then all the fine growth hangs straight down",
+          "Crown is a wide rounded dome, about as wide as the tree is tall or wider",
+          "Canopy outline is widest around mid-height and its sides drop near-vertically as curtains",
+          "Hanging curtains are long: 0.4 or more of the tree's height, ending near the ground",
+          "Lower edge is ragged and uneven, made of separate hanging clumps, never a clean horizontal cut",
+          "Foliage is fine-textured with a vertical streaked grain; no broad leaves or horizontal layers",
+          "Foliage is light yellow-green to mid green, paler than most trees; bark is grey-brown and deeply furrowed",
+          "Deciduous; the bare winter tree keeps the same fountain outline in yellow or olive twigs",
+          "Usually grows beside water, often leaning toward it"
+        ],
+        "varies": [
+          {
+            "part": "curtain hem",
+            "aspect": "how close the hanging branchlets come to the ground, as a fraction of tree height",
+            "styles": [
+              "sweeping the ground",
+              "knee-high",
+              "browsed or trimmed to head height"
+            ],
+            "range": [
+              0,
+              0.15
+            ]
+          },
+          {
+            "part": "overall size",
+            "aspect": "mature height in metres",
+            "styles": [
+              "small garden tree",
+              "typical",
+              "large old park specimen"
+            ],
+            "range": [
+              9,
+              18
+            ]
+          },
+          {
+            "part": "crown proportion",
+            "aspect": "spread divided by height",
+            "styles": [
+              "upright dome",
+              "round",
+              "wide spreading mound"
+            ],
+            "range": [
+              0.9,
+              1.2
+            ]
+          },
+          {
+            "part": "foliage and twig colour",
+            "aspect": "hue",
+            "styles": [
+              "golden-yellow twigs with yellow-green leaves",
+              "olive-green twigs with mid-green leaves",
+              "autumn yellow",
+              "bare winter gold"
+            ],
+            "range": null
+          },
+          {
+            "part": "trunk",
+            "aspect": "posture and number of stems",
+            "styles": [
+              "straight single trunk",
+              "leaning over water",
+              "twin-stemmed from a low fork"
+            ],
+            "range": null
+          },
+          {
+            "part": "curtain density",
+            "aspect": "how much of the trunk and limbs shows through",
+            "styles": [
+              "dense closed curtain",
+              "open with visible limbs and gaps"
+            ],
+            "range": null
+          },
+          {
+            "part": "scaffold limbs",
+            "aspect": "count",
+            "styles": [
+              "few heavy limbs",
+              "many"
+            ],
+            "range": [
+              3,
+              5
+            ]
+          }
+        ],
+        "signature": "A short, thick, low-forking trunk under a wide rounded dome whose whole outer surface falls straight down in long, ragged curtains of thin yellow-green strands almost to the ground, like a green fountain or a shaggy umbrella.",
+        "researched": "2026-12-02",
+        "made": false
+      }
+    }
+  }
+}

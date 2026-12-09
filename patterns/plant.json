@@ -1,0 +1,203 @@
+{
+  "family": "plant",
+  "subtypes": {
+    "bush": {
+      "examples": [
+        "Common box (Buxus sempervirens)",
+        "Smooth hydrangea 'Annabelle' (Hydrangea arborescens)",
+        "Border forsythia (Forsythia x intermedia)",
+        "Garden privet (Ligustrum ovalifolium)"
+      ],
+      "sources": [
+        "https://www.rhs.org.uk/plants/2579/buxus-sempervirens-common-box-abassian-boxwood/details",
+        "https://woodyplants.cals.cornell.edu/plant/print/36",
+        "https://www.rhs.org.uk/plants/63034/Hydrangea-arborescens-Annabelle/Details",
+        "https://www.rhs.org.uk/plants/94712/forsythia-x-intermedia/details",
+        "https://woodyplants.cals.cornell.edu/plant/print/96",
+        "https://www.rhs.org.uk/plants/91966/wd/details"
+      ],
+      "dims_m": {
+        "height": [
+          0.9,
+          4
+        ],
+        "spread_width": [
+          1.2,
+          4
+        ],
+        "typical_garden_height": [
+          1,
+          2.5
+        ],
+        "clear_stem_below_foliage": [
+          0,
+          0.3
+        ],
+        "leaf_length": [
+          0.02,
+          0.1
+        ],
+        "base_stem_diameter_est": [
+          0.02,
+          0.08
+        ]
+      },
+      "ratios": {
+        "spread_to_height": [
+          0.8,
+          1.5
+        ],
+        "height_to_width_garden_form": [
+          0.7,
+          1.2
+        ],
+        "clear_stem_to_height": [
+          0,
+          0.15
+        ],
+        "leaf_length_to_height": [
+          0.01,
+          0.08
+        ]
+      },
+      "parts": [
+        {
+          "name": "root_flare_and_soil_contact",
+          "what": "Short stem stubs where the many stems meet the ground, hidden at the base of the foliage mass",
+          "joins": [
+            {
+              "to": "ground",
+              "how": "through"
+            },
+            {
+              "to": "stems",
+              "how": "blend"
+            }
+          ]
+        },
+        {
+          "name": "stems",
+          "what": "Many thin woody stems, 5 to 20 or more, rising from the base and fanning upward and outward",
+          "joins": [
+            {
+              "to": "root_flare_and_soil_contact",
+              "how": "blend"
+            },
+            {
+              "to": "foliage_mass",
+              "how": "through"
+            },
+            {
+              "to": "branchlets",
+              "how": "blend"
+            }
+          ]
+        },
+        {
+          "name": "branchlets",
+          "what": "Finer side twigs that carry the leaves and fill out the crown",
+          "joins": [
+            {
+              "to": "stems",
+              "how": "blend"
+            },
+            {
+              "to": "leaves",
+              "how": "stuck_on"
+            }
+          ]
+        },
+        {
+          "name": "foliage_mass",
+          "what": "Dense rounded or domed crown, about as wide as it is tall, with a slightly lumpy silhouette; the dominant volume",
+          "joins": [
+            {
+              "to": "stems",
+              "how": "wraps"
+            },
+            {
+              "to": "leaves",
+              "how": "blend"
+            },
+            {
+              "to": "ground",
+              "how": "stuck_on"
+            }
+          ]
+        },
+        {
+          "name": "leaves",
+          "what": "Many small to medium leaves in overlapping layers on the outer shell of the crown",
+          "joins": [
+            {
+              "to": "branchlets",
+              "how": "stuck_on"
+            },
+            {
+              "to": "foliage_mass",
+              "how": "blend"
+            }
+          ]
+        },
+        {
+          "name": "interior_gaps",
+          "what": "Shadowed voids between the outer foliage shell and the stems, with stems visible low down",
+          "joins": [
+            {
+              "to": "foliage_mass",
+              "how": "inset"
+            },
+            {
+              "to": "stems",
+              "how": "seam"
+            }
+          ]
+        }
+      ],
+      "options": [
+        {
+          "name": "flower_clusters",
+          "p": 0.6,
+          "what": "Terminal or cane-wide flower clusters, such as the hydrangea's white heads or the forsythia's yellow spring flowers, that sit on the outer shell"
+        },
+        {
+          "name": "evergreen_small_glossy_leaves",
+          "p": 0.5,
+          "what": "Small, dense, glossy leaves (box, privet) give a smooth, tight surface"
+        },
+        {
+          "name": "clipped_formal_shape",
+          "p": 0.4,
+          "what": "Pruned into a ball, cube or hedge block with a flat, crisp outer surface"
+        },
+        {
+          "name": "arching_open_habit",
+          "p": 0.3,
+          "what": "Long arching canes (forsythia) give a looser, fountain-like silhouette"
+        },
+        {
+          "name": "visible_bare_lower_stems",
+          "p": 0.5,
+          "what": "Lower stems left bare, with the foliage starting 0.1 to 0.3 m above ground"
+        },
+        {
+          "name": "variegated_or_coloured_foliage",
+          "p": 0.25,
+          "what": "Golden or cream-edged leaves, for example golden privet"
+        },
+        {
+          "name": "berries_or_fruit",
+          "p": 0.15,
+          "what": "Small dark fruit clusters, for example on privet"
+        },
+        {
+          "name": "mulch_or_soil_mound",
+          "p": 0.4,
+          "what": "Soil or mulch disc around the base"
+        }
+      ],
+      "signature": "A low, wide, dense rounded mass of small leaves on many thin stems that rise straight from the ground with no single trunk.",
+      "researched": "2026-12-01"
+    }
+  }
+}

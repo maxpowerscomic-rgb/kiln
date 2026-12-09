@@ -1,0 +1,8 @@
+node_modules/
+out/
+versions/
+jobs/
+.trash/
+notes/
+refs/
+.DS_Store
