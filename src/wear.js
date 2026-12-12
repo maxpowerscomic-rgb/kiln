@@ -14,7 +14,13 @@
  * emissive lift), settings, stats }. The exporter sets each palette material's occlusionTexture (texCoord 1) and,
  * when edges > 0, a faint emissiveTexture (texCoord 1) so convex edges read lighter in any viewer.
  */
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 import { PNG } from 'pngjs';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 export function wearSettings(meta) {
   const w = meta.wear; if (!w) return null;
@@ -120,9 +126,14 @@ function dilate(img, mask, size, ch, n) {
   }
 }
 
-export function bakeWear(built, settings = wearSettings(built.meta)) {
+export function bakeWear(built, settings = wearSettings(built.meta), { only = null } = {}) {   // only: texels of one part (a timed test bake), never cached
   if (!settings) return null;
   const t0 = performance.now(), size = built.uv2.size, tpm = built.uv2.texelsPerMetre;
+  // The maps depend on shape and settings only, never on colour: a repaint reuses them. KILN_WEAR_CACHE=0 turns this off.
+  const key = crypto.createHash('sha1').update(JSON.stringify([2, settings, size, built.uv2.padding]));
+  for (const p of built.parts) { const g = p.geometry; for (const a of [g.attributes.position, g.attributes.normal, g.attributes.uv1, g.index]) if (a) key.update(Buffer.from(a.array.buffer, a.array.byteOffset, a.array.byteLength)); key.update('|'); }
+  const cacheFile = only || process.env.KILN_WEAR_CACHE === '0' ? null : path.join(process.env.KILN_CACHE_DIR ? path.resolve(process.env.KILN_CACHE_DIR) : path.join(ROOT, 'out'), '.wear', key.digest('hex').slice(0, 20) + '.json');
+  if (cacheFile && fs.existsSync(cacheFile)) { try { const c = JSON.parse(fs.readFileSync(cacheFile, 'utf8')), b = (x) => x && Buffer.from(x, 'base64'); return { png: b(c.png), edges: b(c.edges), settings: c.settings, stats: { ...c.stats, ms: Math.round(performance.now() - t0), cached: true } }; } catch { /* bake again */ } }
   const parts = built.parts.filter((p) => p.geometry.attributes.uv1);
   const big = Math.max(...built.bounds.max.toArray().map((v, i) => v - built.bounds.min.getComponent(i)), 1e-3);
   const radius = settings.radius ?? big * 0.25, width = Math.max(settings.width ?? big * 0.012, 2.5 / tpm), eps = big * 1e-4;
@@ -152,7 +163,7 @@ export function bakeWear(built, settings = wearSettings(built.meta)) {
   const R = Math.min(512, size / 2), ao = new Float32Array(R * R), aoMask = new Uint8Array(R * R), S = settings.samples;
   const dirs = []; for (let i = 0; i < S; i++) { const a = (i + 0.5) / S, phi = i * 2.399963; dirs.push([Math.cos(phi) * Math.sqrt(a), Math.sin(phi) * Math.sqrt(a), Math.sqrt(1 - a)]); }   // cosine-weighted spiral
   let rays = 0;
-  const each = (res, cb) => { for (const p of parts) { const g = p.geometry, P = g.attributes.position.array, N = g.attributes.normal.array, U = g.attributes.uv1.array, I = g.index.array; for (let t = 0; t < I.length; t += 3) { const a = I[t], b = I[t + 1], c = I[t + 2]; const uvs = [U[a * 2], U[a * 2 + 1], U[b * 2], U[b * 2 + 1], U[c * 2], U[c * 2 + 1]];
+  const each = (res, cb) => { for (const p of parts) { if (only && p.name !== only) continue; const g = p.geometry, P = g.attributes.position.array, N = g.attributes.normal.array, U = g.attributes.uv1.array, I = g.index.array; for (let t = 0; t < I.length; t += 3) { const a = I[t], b = I[t + 1], c = I[t + 2]; const uvs = [U[a * 2], U[a * 2 + 1], U[b * 2], U[b * 2 + 1], U[c * 2], U[c * 2 + 1]];
     raster(uvs, res, (x, y, w0, w1, w2) => { const at = (A, k, s) => A[a * s + k] * w0 + A[b * s + k] * w1 + A[c * s + k] * w2; let nx = at(N, 0, 3), ny = at(N, 1, 3), nz = at(N, 2, 3); const l = Math.hypot(nx, ny, nz) || 1; cb(x, y, at(P, 0, 3), at(P, 1, 3), at(P, 2, 3), nx / l, ny / l, nz / l); }); } } };
   if (settings.ao > 0) each(R, (x, y, px, py, pz, nx, ny, nz) => {
     const i = y * R + x; if (aoMask[i]) return;
@@ -180,5 +191,7 @@ export function bakeWear(built, settings = wearSettings(built.meta)) {
     png.data[i * 4] = q(img[i * 3]); png.data[i * 4 + 1] = q(img[i * 3 + 1]); png.data[i * 4 + 2] = q(img[i * 3 + 2]); png.data[i * 4 + 3] = 255;
     const e = q(img[i * 3 + 1]); eg.data[i * 4] = eg.data[i * 4 + 1] = eg.data[i * 4 + 2] = e; eg.data[i * 4 + 3] = 255;
   }
-  return { png: PNG.sync.write(png), edges: settings.edges > 0 && E.length ? PNG.sync.write(eg) : null, settings: { ...settings, radius: +radius.toFixed(4), width: +width.toFixed(4) }, stats: { size, aoSize: R, rays, sharpEdges: E.length / 8, ms: Math.round(performance.now() - t0) } };
+  const baked = { png: PNG.sync.write(png), edges: settings.edges > 0 && E.length ? PNG.sync.write(eg) : null, settings: { ...settings, radius: +radius.toFixed(4), width: +width.toFixed(4) }, stats: { size, aoSize: R, rays, sharpEdges: E.length / 8, ms: Math.round(performance.now() - t0) } };
+  if (cacheFile) { try { fs.mkdirSync(path.dirname(cacheFile), { recursive: true }); fs.writeFileSync(cacheFile, JSON.stringify({ png: baked.png.toString('base64'), edges: baked.edges?.toString('base64') || null, settings: baked.settings, stats: baked.stats })); } catch { /* no cache */ } }
+  return baked;
 }

@@ -71,6 +71,8 @@ async function build(file, { sheet = true } = {}) {
   // Contract v2 (docs/contract.md): --contract-rig adds the rig block to the plain build's contract (the skinned model is still kiln build --rig).
   const cctx = { file, ...(flags['contract-rig'] && await rigBlockFor(built)) };
   const contract = makeContract(built, report, cctx);   // one contract per build: the gate validates this object and the file below writes it
+  // promises the last build's contract made: say when this one no longer keeps them (nothing is changed to hide it)
+  try { const { brokenPromises } = await import('../src/lock.js'); (report.warnings ||= []).push(...brokenPromises(JSON.parse(fs.readFileSync(path.join(OUT, name + '.contract.json'), 'utf8')), contract)); } catch (e) { if (e.code !== 'ENOENT') (report.warnings ||= []).push(`could not compare with the last contract: ${e.message}`); }
   // stage 7: a structured brief's required names (library.json, the item's briefStructured.required) become build checks: missing ones are defects here
   const required = (await import('../server/first-drafts.js')).requiredFor(name);   // only while briefs: "structured" is on; validated and capped
   await stage('check', async () => (await import('../src/gates.js')).gateReport(built, report, { contract, required }));   // measured checks and gates (docs/checks.md): report.defects; fail-gated ones (an invalid contract among them) become errors
@@ -256,6 +258,17 @@ try {
     if (!names.length && cmd === 'unlock') throw new Error('name the parts to unlock, or all');
     if (names.length) { if (cmd === 'lock') { const r = await lockParts(f, names, { relock: !!flags.update }); if (r.locked.length) console.log(`Locked: ${r.locked.join(', ')}`); if (r.already.length) console.log(`Already locked, left as they were (--update takes the code's version): ${r.already.join(', ')}`); } else console.log(`Unlocked: ${unlockParts(f, names).join(', ')}`); }
     console.log(`Locked parts of ${args[0]}: ${Object.keys(readLocks(f)?.parts || {}).join(', ') || 'none'}`);
+  } else if (cmd === 'diff') {      // kiln diff old.glb new.glb: which named parts moved or changed, and by how much, at every detail level
+    if (args.length !== 2) throw new Error('kiln diff <old.glb> <new.glb>');
+    const { compareExports, diffText } = await import('../src/exportdiff.js'), r = await compareExports(...args);
+    console.log(flags.json ? JSON.stringify(r, null, 2) : diffText(r));
+  } else if (cmd === 'patch') {      // kiln patch <asset> <part> [--view=front]: bake one part at final size, timed, with an estimate for the whole asset
+    const { patchBake, patchText } = await import('../src/patchbake.js'), f = assetFile(args[0]), r = await patchBake(f, args[1], { view: typeof flags.view === 'string' ? flags.view : undefined });
+    const out = path.join(OUT, path.basename(f).replace(/\.kiln\.js$/, '') + '.patch-' + r.part + '.png'); fs.mkdirSync(OUT, { recursive: true }); fs.writeFileSync(out, r.png); console.log(`${out}\n${patchText(r)}`);
+  } else if (cmd === 'family') {      // kiln family <name> [asset ...]: one shared body plus each member's differences
+    const { buildFamily, familyText } = await import('../src/family.js'), name = args[0]; if (!/^[\w-]+$/.test(name || '')) throw new Error('kiln family <name> [asset ...] [--rig]');
+    let files = args.slice(1).map(assetFile); if (!files.length) files = allAssets().filter((f) => new RegExp(`family:\\s*['"]${name}['"]`).test(fs.readFileSync(f, 'utf8')));
+    const dir = path.join(OUT, 'family', name); fs.mkdirSync(dir, { recursive: true }); console.log(familyText(await buildFamily(name, files, dir, { rig: !!flags.rig })) + `\n${dir}`);
   } else if (cmd === 'wear') {      // kiln wear <asset> [--edges=0.6 --dirt=0.4 --ao=1] [--views=3/4,front] [--cell=240]: a quick picture of wear, no bake
     const { wearPreview } = await import('../src/wearpreview.js'), f = assetFile(args[0]), num = (k) => (flags[k] === undefined ? undefined : flags[k] === true || flags[k] === '' ? NaN : +flags[k]);
     const r = await wearPreview(f, { edges: num('edges'), dirt: num('dirt'), ao: num('ao'), views: typeof flags.views === 'string' ? flags.views.split(',') : undefined, cell: +flags.cell || undefined });

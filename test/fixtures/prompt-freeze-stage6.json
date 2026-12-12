@@ -24,8 +24,8 @@
   "exceptions": {
     "CHEATSHEET.md": {
       "date": "2026-12-10",
-      "hash": "0be203cee0fa6bc76b5a6dd8a39812d5cd62a40c42bfccadbe0a5ca1ae287e85",
-      "note": "owner-approved 2026-12-10: new features added to the cheat sheet; 2026-12-12: part locks and wear preview, asked for by the owner"
+      "hash": "b533503c017063fc1cf4f754fcd287afaea05f9d5adeeb274dd7c906cfe7bf36",
+      "note": "owner-approved 2026-12-10: new features added to the cheat sheet; 2026-12-12: part locks, wear preview and then every remaining feature and command, asked for by the owner"
     },
     "server/agent.js#judgePrompt": {
       "date": "2026-12-10",

@@ -197,9 +197,14 @@ export async function buildAsset(file, { timeline = true, options = null, breaka
   // A breakable item also carries its pieces and the cracks between them (see src/fracture.js). Off unless the asset asks for it.
   const { breakSettings, fracture } = await import('./fracture.js');
   const bs = breakable === false ? null : breakSettings(mod, abs);
+  if (bs && breakable?.ref) bs.ref = breakable.ref;      // family exports only
   if (bs && parts.length) {
     try { built.breakable = inc ? graph.cachedFracture(k, built, bs, inc, fracture) : fracture(k, built, bs); }
     catch (e) { built.breakError = `could not be made breakable: ${e.message}`; }
+  }
+  if (locked) {      // locked parts go back exactly, at every level; anything that cannot is reported, never altered to fit
+    const pin = lockMod.pinLevels(built, locked, THREE);
+    built.conflicts = [...pin.conflicts, ...lockMod.budgetConflicts(built, pin)]; built.pinned = pin.pinned;
   }
   lap('fracture');
   built.timings = { load: T.load, run: T.run, parts: T.parts, bake: T.bake, lod: T.lod, fracture: T.fracture, total: Math.round(performance.now() - T.t0) };

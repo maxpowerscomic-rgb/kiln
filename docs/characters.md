@@ -5,8 +5,7 @@ with it exports skinned with the full humanoid skeleton (22 bones) by `kiln buil
 `assets/<id>.rig.json` and no `meta.rig`. Source: `src/humanoid.js`. Examples: `assets/kit_human.kiln.js` (about
 1.75 m) and `assets/kit_gob.kiln.js` (about 1.1 m, big head, short legs, long arms, a club).
 
-The kit is not in `CHEATSHEET.md` yet, so Kiln's builder agent does not know about it. Adding it there is the owner's
-decision (the cheat sheet is the builder's prompt).
+The kit is also described in `CHEATSHEET.md`.
 
 ## A character in ten lines
 

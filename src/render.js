@@ -29,7 +29,7 @@ const CACHE = process.env.KILN_CACHE_DIR ? path.resolve(process.env.KILN_CACHE_D
 
 const MIME = { '.js': 'text/javascript', '.html': 'text/html', '.glb': 'model/gltf-binary', '.png': 'image/png', '.json': 'application/json', '.css': 'text/css' };
 
-async function getPage() {
+export async function getPage() {
   if (page) return page;
   try { if (!useWarmRenderer()) throw 0; const { ws } = JSON.parse(fs.readFileSync(WARM, 'utf8')); browser = await chromium.connect(ws, { timeout: 1500 }); remote = true; } catch { browser = null; remote = false; }
   if (!browser) browser = await launchBrowser(chromium);
@@ -65,7 +65,12 @@ export async function bakeTextures(job, data) {
   fs.mkdirSync(dir, { recursive: true });
   if (!names.every((n) => fs.existsSync(file(n)))) {
     const bin = path.join(dir, key + '.bin'); fs.writeFileSync(bin, Buffer.from(data.buffer));
-    const p = await getPage(), r = await p.evaluate((j) => window.kilnBake(j), { ...job, bin: (await fsBase()) + bin });
+    // Dirt and edge maps depend on the shape and its layout, not on paint: keep them (newest 12), so a repaint only redraws colour.
+    const wdir = path.join(CACHE, '.wear'), wkey = crypto.createHash('sha1').update(JSON.stringify([1, job.size, job.edge || 0, job.verts, job.parts.map((x) => [x.start, x.count])])).update(Buffer.from(data.buffer)).update(fs.readFileSync(path.join(ROOT, 'src/render/bake.js'))).digest('hex').slice(0, 16);
+    const wfile = path.join(wdir, wkey + '.surf'), use = process.env.KILN_WEAR_CACHE !== '0' && !job.testRun, have = use && fs.existsSync(wfile);
+    const p = await getPage(), r = await p.evaluate((j) => window.kilnBake(j), { ...job, bin: (await fsBase()) + bin, ...(have ? { wearBin: (await fsBase()) + wfile } : use && { keepWear: true }) });
+    bakeTextures.last = { wearReused: r.reused };
+    if (r.wear) { try { fs.mkdirSync(wdir, { recursive: true }); fs.writeFileSync(wfile + '.tmp', Buffer.from(r.wear, 'base64')); fs.renameSync(wfile + '.tmp', wfile); const old = fs.readdirSync(wdir).filter((f) => f.endsWith('.surf')).map((f) => [f, fs.statSync(path.join(wdir, f)).mtimeMs]).sort((a, b) => b[1] - a[1]).slice(12); for (const [f] of old) fs.rmSync(path.join(wdir, f), { force: true }); } catch { /* no cache */ } }
     for (const n of names) fs.writeFileSync(file(n), Buffer.from(r[n].split(',')[1], 'base64'));
     fs.rmSync(bin, { force: true });
     // keep the newest 60 sets

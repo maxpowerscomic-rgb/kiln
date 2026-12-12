@@ -312,7 +312,52 @@ export default ({ noise, cells, cracks, strata, ripples, pebbles, scratches, wea
 - `node bin/kiln.js surface <id> --sizes=512 --variants=1` for a quick look. Read `out/surfaces/<id>/<id>.sheet.png`. Fix seams and repeats before anything else.
 - Decal sheets (`surfaces/<id>.decals.kiln.js`): `(d) => [ d.scratches(name, { px, metres, ... }), d.smear, d.splat, d.skid({ tile, fade }), d.crack, d.stain, d.logo({ svg }) ]`, built with `node bin/kiln.js decals <id>`.
 
-## Keep parts the same, and preview wear
+## Keep parts the same: locks
 
-- **Lock:** when a part is right, `node bin/kiln.js lock <id> <part> ...` (or `all`). Later builds use that exact part whatever the code says. To change it on purpose: edit, then `lock <id> <part> --update`, or `unlock <id> <part>`. A build warning "is locked" means your edit to that part had no effect. Not for cards, scattered copies or paint with `where:`.
-- **Wear:** before choosing `meta.wear` or surf `wear`/`dirt` values, run `node bin/kiln.js wear <id> --edges=0.6 --dirt=0.4` and read `out/<id>.wear-preview.png` (about 2 s, no bake). Then set the values and build once.
+- `node bin/kiln.js lock <id> <part> ...` (or `all`) when a part is right; `lock <id>` lists locks. Later builds use that exact part, at every detail level, whatever the code says, and put it back if the code drops it. A build warning "is locked" means your edit to it had no effect.
+- To change it on purpose: edit, then `lock <id> <part> --update`, or `unlock <id> <part>`.
+- If locked parts do not fit a level's budget the build FAILS with "N triangles short" and changes nothing. You decide: raise `meta.budget`, take N triangles out of unlocked parts, or unlock.
+- Cannot be locked (refused with the reason): cards, scattered copies, some bent parts, `paint` with `where:`. On baked assets shape and material stay fixed, but the shared texture may be laid out anew.
+- A rebuild also warns when a part, anchor, joint, option or state the last contract listed is gone. Restore it, or tell the user.
+
+## Wear: preview, test one part, then bake
+
+1. `wear <id> --edges=0.6 --dirt=0.4 --ao=1 [--views=3/4,front]`: clean, light, medium, heavy and your values in `out/<id>.wear-preview.png`, about 2 s, no bake. No grain, scratches or shine.
+2. `patch <id> <part> [--view=front]`: that part baked at final size (real chips), `out/<id>.patch-<part>.png`, with the time it took and a rough estimate for the whole asset. Make a rim its own part to test it alone.
+3. Set the values (`meta.wear`, or a part's `surf: { wear, dirt }`) and build once.
+
+Repaints are cheap: dirt and edge maps are kept while shape and layout stay the same, so changing only colours redraws colour alone, for `meta.wear` and `surf` alike.
+
+## Compare exports: what moved
+
+`diff old.glb new.glb [--json]` names every part that moved, resized, reshaped, appeared or vanished, in mm, at every detail level. Copy the old GLB aside before you rebuild. Run it before saying "nothing else changed". `compare a.glb b.glb` puts models side by side in a picture.
+
+## Families: one body, many members
+
+For a crew or any set that shares a type or style: build the common parts from one helper module so they are identical, give each member `meta.family: '<name>'`, then `family <name> [id ...]`. Each distinct part that two or more members use ships once in `out/family/<name>/<name>.family.glb`; each member's `<id>.diff.glb` holds only its own parts, skeleton, clips and placement. Detail levels and break pieces are shared too. `--rig` does the skinned models. A part matches when shape, colours, material and contract data (joint, bone) match; where it sits does not matter, except that skinned parts must also have their bones in the same place. Parts of assets with baked surfaces rarely match, because each asset has its own texture. Games load members with `runtime/kiln-family.js`.
+
+## Detail levels, collision and other meta fields
+
+- `meta.lods: [0.4, 0.12]` exports lighter levels at those triangle shares (high and hyper detail get levels by default; `false` for none). `build <id> --lods` shows them on the sheet.
+- `meta.collision = { shape: 'box'|'capsule'|'cylinder'|'sphere'|'convex', size, centre, intent: 'static'|'dynamic'|'character'|'trigger' }` declares the proxy; without it one is derived.
+- `build <id> --contract-rig` adds the rig block to the plain model's contract. `--timings` prints stage times, `--graph` the dependency graph, and `KILN_INCREMENTAL=1` before a build reuses unchanged work.
+- Rigged characters: `build <id> --rig --skinning=smooth` bends one-piece skins smoothly (or `skinning: 'smooth'` in the rig); `--borrow` adds clips from a local KayKit pack if the user has one. Look with `motion <id> [clip] --quick`, `motion <id> --pose=...`, `--compare`. Details: `docs/characters.md`.
+
+## Every command
+
+All start with `node bin/kiln.js`. An MCP client has the ones marked * as `kiln_<name>` tools (`wear` is `kiln_wear_preview`, `patch` is `kiln_patch_bake`, `engine-check` is `kiln_engine_check`; `kiln_lock` also unlocks), plus `kiln_list_assets`, `kiln_read_asset` and `kiln_write_asset`.
+
+| For | Commands |
+|---|---|
+| Build and look | `build* <id\|all> [--no-sheet] [--rig]`, `look*`, `motion* <id> [clip]`, `palette*` |
+| Measure | `inspect* <glb>`, `profile* <glb> [--slices=40] [--part=name]`, `compare* <glb> <glb>`, `diff* <old> <new>`, `contract <id>` |
+| Keep and go back | `lock*`, `unlock`, `snapshot* <id> --note="why"`, `versions* <id>`, `restore* <id> <n>`, `notes* <id>` (what the user pinned in the app) |
+| Wear | `wear*`, `patch*` |
+| Options | `set <id> key=value`, `variants <id> [--n=6]`, `choices <id> <option>` |
+| Sets | `family* <name> [id ...] [--rig]`, `kit list\|check <kit>`, `scene list\|resolve\|build <id> [--glb] [--quick]` (assembles `scenes/<id>.scene.json` by connectors) |
+| Breakable | `break <id> on\|off --material=wood --pieces=16` |
+| Into a game | `engine-check* <id> [--engine=three\|three-node\|godot]` (loads it as a game would and checks the contract's promises; run it before handing over), `export <id> <folder>` (model, contract, source, runtime), `placeholder <name> --size=WxHxD` (a stand-in box with a contract) |
+| Textures | `surface <id>`, `surface-look <id>`, `surface-export <id\|all> <folder> [--size=512]`, `decals <id>` |
+| Examples and quality records | `exemplars find --family=<f> --style=<s>`, `defects count`, `lessons list\|report`, `evidence list`, `bench` (free tier) |
+
+`ask <id> "<part>: <question>"` and the paid `bench` tiers spend the user's money or plan usage: only when the user said so. Approving or retiring lessons is the user's decision, not yours.

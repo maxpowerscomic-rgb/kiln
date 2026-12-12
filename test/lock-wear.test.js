@@ -9,9 +9,12 @@ import { buildAsset } from '../src/build.js';
 import { check } from '../src/check.js';
 import { lockParts, unlockParts, lockFile } from '../src/lock.js';
 import { wearPreview } from '../src/wearpreview.js';
+import { exportGLB } from '../src/export.js';
+import { compareExports } from '../src/exportdiff.js';
+import { patchBake } from '../src/patchbake.js';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kiln-lock-')); test.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-const write = (n, body, meta = '') => { const f = path.join(dir, n + '.kiln.js'); fs.writeFileSync(f, `export const meta = { name: '${n}'${meta} };\nexport default ({ box, cyl, part }) => [${body}];\n`); return f; };
+const write = (n, body, meta = '') => { const f = path.join(dir, n + '.kiln.js'); fs.writeFileSync(f, `export const meta = { name: '${n}'${meta} };\nexport default ({ box, cyl, sphere, part }) => [${body}];\n`); return f; };
 const build = (f) => buildAsset(f, { timeline: false });
 const raw = (b, n) => { const g = b.parts.find((p) => p.name === n).geometry; return ['position', 'normal', 'uv'].map((k) => Buffer.from(g.attributes[k].array.buffer).toString('hex')).join('|') + g.index.array.join(); };
 const BODY = "part('body', box(1, 1, 1, { round: 0.1 }).cut(cyl(0.2, 2)), { swatch: 'wood', grad: 'asset' })";
@@ -51,4 +54,28 @@ test('wear preview: more wear changes the picture more, the code\'s settings get
   const p = PNG.sync.read(r.png), H = p.height / 6, diff = (a) => { let s = 0; for (let y = 14; y < H; y++) for (let x = 0; x < p.width; x++) s += Math.abs(p.data[((y + a * H) * p.width + x) * 4] - p.data[(y * p.width + x) * 4]); return s; };
   assert.ok(diff(1) > 0 && diff(3) > diff(2) && diff(2) > diff(1), [1, 2, 3].map(diff).join()); assert.equal(fs.readFileSync(f, 'utf8'), before);
   await assert.rejects(wearPreview(f, { dirt: 2 }), /0 to 1/);
+});
+test('locked parts are identical at every detail level; a budget shortfall is counted, not fixed; diff sees only what changed', async () => {
+  const meta = ', lods: [0.5, 0.2], budget: 4000', ball = "part('ball', sphere(0.5, { seg: 24 }), { swatch: 'iron' })", box = (y) => `, part('box', box(0.4, 0.4, 0.4).at(2, ${y}, 0), { swatch: 'wood' })`;
+  const make = (body, m = meta) => { const f = path.join(dir, 'l.kiln.js'); fs.writeFileSync(f, `export const meta = { name: 'l'${m} };\nexport default ({ box, sphere, part }) => [${body}];\n`); return f; };
+  const f = make(ball + box(0)); await lockParts(f, ['ball']);
+  const a = path.join(dir, 'a.glb'), b = path.join(dir, 'b.glb'), levels = async () => { const x = await build(f); return { x, s: [x.parts[0].geometry, ...x.lods.map((L) => L.parts.get('ball'))].map((g) => g && Array.from(g.attributes.position.array).join()) }; };
+  const one = await levels(); await exportGLB(one.x, a);
+  make(ball.replace('0.5', '0.8') + box(1)); const two = await levels(); await exportGLB(two.x, b);
+  assert.deepEqual(two.s, one.s); assert.deepEqual(two.x.conflicts, []);
+  const d = await compareExports(a, b); assert.ok(d.changes.length && d.changes.every((c) => c.part === 'box' && c.movedMm > 900), JSON.stringify(d.changes));
+  make(ball + box(0), ', lods: [0.5, 0.2], budget: 100'); const over = await levels();
+  assert.deepEqual(over.s, one.s); const msg = check(over.x).errors.join(' | ');
+  assert.match(msg, new RegExp(`level 0 is ${over.x.parts.reduce((n, p) => n + p.tris, 0) - 100} triangles short`)); assert.match(msg, /level 1 is \d+ triangles short/);
+});
+test('a repaint reuses the dirt and edge maps; a shape change bakes again', async () => {
+  process.env.KILN_CACHE_DIR = dir;
+  const w = (sw, size = 1) => write('w', `part('body', box(${size}, 1, 1, { round: 0.1 }), { swatch: '${sw}' })`, ', wear: { size: 256, samples: 4 }');
+  const one = (await build(w('wood'))).wear, two = (await build(w('iron'))).wear, three = (await build(w('iron', 2))).wear;
+  delete process.env.KILN_CACHE_DIR;
+  assert.ok(!one.stats.cached && two.stats.cached && !three.stats.cached); assert.ok(one.png.equals(two.png));
+});
+test('a timed patch bake draws the picked part and estimates the whole', async () => {
+  const f = write('pb', "part('rim', cyl(0.5, 0.2), { swatch: 'iron' }), part('top', box(0.4, 0.4, 0.4).at(0, 0.3, 0), { swatch: 'wood' })");
+  const r = await patchBake(f, 'rim'); assert.ok(r.png.length > 500 && r.estimateSeconds[1] >= r.estimateSeconds[0]); await assert.rejects(patchBake(f, 'x'), /pick a part: rim, top/);
 });

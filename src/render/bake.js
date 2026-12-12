@@ -139,10 +139,13 @@ export async function bake(renderer, job) {
   const prev = { target: renderer.getRenderTarget(), auto: renderer.autoClear, tm: renderer.toneMapping, sh: renderer.shadowMap.enabled }; renderer.autoClear = false; renderer.toneMapping = THREE.NoToneMapping; renderer.shadowMap.enabled = false;
   const ortho = new THREE.OrthographicCamera(-R, R, R, -R, 0, R * 2), blank = new THREE.Camera(), quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); quad.frustumCulled = false;
 
-  // ---- 1. openness and edges, from many directions
+  // ---- 1. openness and edges, from many directions. They depend on shape only, so a repaint passes them back in (job.wearBin).
+  const L = Math.min(S, 2048); let aoRT = null, kept = null, wear = null;
+  if (job.wearBin) { const got = await fetch(job.wearBin), px = got.ok ? new Uint16Array(await got.arrayBuffer()) : null; if (px?.length === L * L * 4) { kept = new THREE.DataTexture(px, L, L, THREE.RGBAFormat, THREE.HalfFloatType); kept.minFilter = kept.magFilter = THREE.NearestFilter; kept.needsUpdate = true; } }
+  if (!kept) {
   const D = S >= 2048 ? 3072 : 2048, depthRT = new THREE.WebGLRenderTarget(D, D, { type: THREE.FloatType, format: THREE.RedFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
   const depthMat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, side: THREE.DoubleSide, uniforms: { uO: { value: new THREE.Vector3() }, uD: { value: new THREE.Vector3() } }, vertexShader: 'uniform vec3 uO,uD; out float d; void main(){ d=dot(position-uO,uD); gl_Position=projectionMatrix*viewMatrix*vec4(position,1.0); }', fragmentShader: 'precision highp float; in float d; out vec4 o; void main(){ o=vec4(d,0.0,0.0,1.0); }' });
-  const L = Math.min(S, 2048), acc = new THREE.WebGLRenderTarget(L, L, { type: THREE.FloatType, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+  const acc = new THREE.WebGLRenderTarget(L, L, { type: THREE.FloatType, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
   const edgeR = job.edge || R * 0.016;
   const accMat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, side: THREE.DoubleSide, depthTest: false, depthWrite: false, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, uniforms: { tD: { value: depthRT.texture }, uM: { value: new THREE.Matrix4() }, uO: depthMat.uniforms.uO, uD: depthMat.uniforms.uD, uBias: { value: R * 0.0022 }, uER: { value: edgeR } }, vertexShader: VERT,
     fragmentShader: `precision highp float; precision highp sampler2D; in vec3 vP,vN,vQ,vU,vV; out vec4 o; uniform sampler2D tD; uniform mat4 uM; uniform vec3 uO,uD; uniform float uBias,uER;
@@ -163,10 +166,12 @@ export async function bake(renderer, job) {
     accMat.uniforms.uM.value.multiplyMatrices(ortho.projectionMatrix, ortho.matrixWorldInverse);
     renderer.setRenderTarget(acc); renderer.render(partsMesh, blank);
   }
-  let aoRT = new THREE.WebGLRenderTarget(L, L, { depthBuffer: false, type: THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+  aoRT = new THREE.WebGLRenderTarget(L, L, { depthBuffer: false, type: THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
   quad.material = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, uniforms: { t: { value: acc.texture } }, vertexShader: FULL, fragmentShader: `precision highp float; in vec2 vUv; out vec4 o; uniform sampler2D t; void main(){ vec4 a=texelFetch(t,ivec2(gl_FragCoord.xy),0); o=vec4(a.b>0.0?a.r/a.b:1.0,a.a>0.0?clamp(a.g/a.a*2.6-0.12,0.0,1.0):0.0,0.0,a.b>0.0?1.0:0.0); }` });
   renderer.setRenderTarget(aoRT); renderer.clear(); renderer.render(quad, blank); acc.dispose(); depthRT.dispose();
   { let b = aoRT.clone(); quad.material = GROW; for (let k = 0; k < 4; k++) { GROW.uniforms.t.value = aoRT.texture; renderer.setRenderTarget(b); renderer.clear(); renderer.render(quad, blank); [aoRT, b] = [b, aoRT]; } b.dispose(); }
+  if (job.keepWear) { const px = new Uint16Array(L * L * 4); renderer.readRenderTargetPixels(aoRT, 0, 0, L, L, px); const b = new Uint8Array(px.buffer); let t = ''; for (let i = 0; i < b.length; i += 32768) t += String.fromCharCode.apply(null, b.subarray(i, i + 32768)); wear = btoa(t); }
+  }
 
   // ---- 2. the surfaces
   const out = new THREE.WebGLRenderTarget(S, S, { count: 3, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
@@ -177,7 +182,7 @@ export async function bake(renderer, job) {
     const s = p.surf, U = (v) => ({ value: v });
     const mat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, side: THREE.DoubleSide, depthTest: false, depthWrite: false, vertexShader: VERT, fragmentShader: SURF, uniforms: {
       uKind: U(s.kind), uBit: U(p.bit ?? 1), uC1: U(COLOR(s.color)), uC2: U(COLOR(s.color2)), uUnder: U(COLOR(s.under)), uDirtC: U(COLOR(s.dirtColor)), uTopC: U(COLOR(s.topColor)), uSize: U(s.size), uDepth: U(s.depth), uRough: U(s.rough), uMetal: U(s.metal), uUnderMetal: U(s.underMetal), uWear: U(s.wear), uDirt: U(s.dirt), uTop: U(s.top), uSeed: U(s.seed), uVary: U(s.vary), uTint: U(s.tint ? 1 : 0), uTileX: U(s.tileX || 0), uTileZ: U(s.tileZ || 0), uFine: U(s.fine || 0), uBands: U(s.bands || 0), uWander: U(s.wander || 0),
-      uEps: U(Math.min(s.depth * 0.5, 0.004) + 0.5 / job.ppm), uPainted: U(job.painted), uRelief: U(job.relief), uY0: U(bb.min.y), uY1: U(bb.max.y), tAO: U(aoRT.texture), uTex: U(new THREE.Vector2(S, S)), uAxis: U({ y: 0, x: 1, z: 2 }[s.axis] ?? 0), uLayers: U(layers.length), tDraw: U(four((L, i) => tex[i][0], () => none)), tDrawH: U(four((L, i) => tex[i][1], () => none)),
+      uEps: U(Math.min(s.depth * 0.5, 0.004) + 0.5 / job.ppm), uPainted: U(job.painted), uRelief: U(job.relief), uY0: U(bb.min.y), uY1: U(bb.max.y), tAO: U(kept || aoRT.texture), uTex: U(new THREE.Vector2(S, S)), uAxis: U({ y: 0, x: 1, z: 2 }[s.axis] ?? 0), uLayers: U(layers.length), tDraw: U(four((L, i) => tex[i][0], () => none)), tDrawH: U(four((L, i) => tex[i][1], () => none)),
       uDrawN: U(four((L) => new THREE.Vector3(...L.n), () => new THREE.Vector3())), uDrawU: U(four((L) => new THREE.Vector3(...L.u), () => new THREE.Vector3())), uDrawV: U(four((L) => new THREE.Vector3(...L.v), () => new THREE.Vector3())), uDrawR: U(four((L) => new THREE.Vector4(...L.rect), () => new THREE.Vector4(0, 0, 1, 1))), uDrawOn: U(four((L) => L.mask, () => 0)), uDrawD: U(four((L) => new THREE.Vector3(...L.range), () => new THREE.Vector3())) } });
     const g = geo(p.start, p.count), m = new THREE.Mesh(g, mat); m.frustumCulled = false; renderer.render(m, blank); g.dispose(); mat.dispose();
   }
@@ -192,8 +197,9 @@ export async function bake(renderer, job) {
     for (let y = 0; y < S; y++) { const o = (S - 1 - y) * S * 4; for (let x = 0; x < S * 4; x += 4) { const q = o + x, w = y * S * 4 + x, on = px[q + 3] > 0; img.data[w] = on ? px[q] : fill[0]; img.data[w + 1] = on ? px[q + 1] : fill[1]; img.data[w + 2] = on ? px[q + 2] : fill[2]; img.data[w + 3] = 255; } }
     cx.putImageData(img, 0, 0); res[name] = flip.toDataURL('image/jpeg', name === 'normal' ? 0.96 : 0.92);
   });
-  for (const t of [A, B, out, aoRT]) t.dispose(); tex.flat().forEach((t) => t.dispose());
+  for (const t of [A, B, out, aoRT, kept]) t?.dispose(); tex.flat().forEach((t) => t.dispose());
   renderer.setRenderTarget(prev.target); renderer.autoClear = prev.auto; renderer.toneMapping = prev.tm; renderer.shadowMap.enabled = prev.sh;
   console.log('bake: ' + Math.round(performance.now() - t0) + ' ms');
+  if (wear) res.wear = wear; res.reused = !!kept;
   return res;
 }

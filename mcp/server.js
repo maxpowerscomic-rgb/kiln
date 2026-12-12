@@ -325,6 +325,28 @@ tool('kiln_wear_preview', {
   return { content: [text(`rows: ${r.rows.join(', ')}; ${(r.ms / 1000).toFixed(1)} s\n${r.notes.join('\n')}`), { type: 'image', data: r.png.toString('base64'), mimeType: 'image/png' }] };
 });
 
+tool('kiln_diff', {
+  title: 'What moved between two exports',
+  description: 'Compare two exported GLBs: every named part that moved, resized, reshaped, appeared or vanished, at every detail level, in millimetres. Keep a copy of the old GLB before rebuilding.',
+  inputSchema: { before: glbArg, after: glbArg }, annotations: { readOnlyHint: true },
+}, async ({ before, after }) => { const D = await import('../src/exportdiff.js'); return { content: [text(D.diffText(await D.compareExports(glbPath(before), glbPath(after))))] }; });
+
+tool('kiln_patch_bake', {
+  title: 'Timed test bake of one part',
+  description: 'Bake one named part at the asset\'s final texture size, see it close up, and get the time it took plus a rough estimate for the whole asset. ' + RUNS_CODE,
+  inputSchema: { asset: assetArg, part: z.string(), view: z.enum(['3/4', 'front', 'side', 'back', 'top']).optional() },
+}, async ({ asset, part, view }) => { const name = assetName(asset); guardAsset(name); const P = await import('../src/patchbake.js'), r = await P.patchBake(existingAsset(name), part, { view }); return { content: [text(P.patchText(r)), { type: 'image', data: r.png.toString('base64'), mimeType: 'image/png' }] }; });
+
+tool('kiln_family', {
+  title: 'Share one body across a family',
+  description: 'Build the named assets and write one shared GLB (each distinct part that two or more members use, with its joint, bone and break data, at every detail level) plus a small difference GLB per member and a manifest, under out/family/<name>/. Load with runtime/kiln-family.js. ' + RUNS_CODE,
+  inputSchema: { family: z.string(), assets: z.array(assetArg).min(2), rig: z.boolean().optional().describe('Split the skinned models and their clips instead of the plain ones.') },
+}, async ({ family, assets, rig = false }) => {
+  if (!/^[\w-]+$/.test(family)) throw new Error('family is letters, digits, _ and -');
+  const F = await import('../src/family.js'), dir = kilnFile(path.join('out', 'family', family)), files = assets.map((a) => { const n = assetName(a); guardAsset(n); return existingAsset(n); });
+  fs.mkdirSync(dir, { recursive: true }); return { content: [text(F.familyText(await F.buildFamily(family, files, dir, { rig })))] };
+});
+
 tool('kiln_inspect', {
   title: 'Inspect a GLB',
   description: 'Size, bounds, triangle count, parts, materials and animations of any GLB, as JSON. Use it to study a reference model.',

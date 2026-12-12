@@ -16,3 +16,7 @@ A lock stores the part itself (its mesh, position, colours, surface settings and
 **Cannot be locked** (refused with the reason, and nothing is locked): cut-out cards, scattered copies, bent parts whose grain follows the bend, and parts painted with a `where:` function.
 
 Restoring an old version does not change locks: the locked copies still win. Unlock first to get the old parts back. The build replay shows the code's own shapes, not the locked copies.
+
+**Detail levels.** A lock keeps the part's exported geometry at every level, including past `meta.simplify`. If locked parts no longer fit a level's budget, the build fails with the number of triangles short and changes nothing. A level added after locking is reported as not pinned. Locks made before this need `--update`.
+
+A rebuild also warns when a part, anchor, joint, option or state listed in the last contract is gone.

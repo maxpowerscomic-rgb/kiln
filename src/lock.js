@@ -69,6 +69,11 @@ export async function lockParts(file, names, { relock = false } = {}) {
     old.parts[n] = freeze(s, box); done.push(n);
   }
   if (no.length) throw new Error(`nothing was locked, because these cannot be:\n  ${no.join('\n  ')}`);
+  // every exported level of the newly locked parts, as built now
+  if (done.length) {
+    const full = await buildAsset(file, { timeline: false, breakable: false, locks: !relock });
+    for (const n of done) { const p = full.parts.find((x) => x.name === n); old.parts[n].levels = { 0: packGeo(p.geometry) }; for (const L of full.lods) old.parts[n].levels[L.level] = L.parts.has(n) ? packGeo(L.parts.get(n)) : null; }
+  }
   writeLocks(file, old); return { locked: done, already: kept };
 }
 export function unlockParts(file, names) {
@@ -76,4 +81,60 @@ export function unlockParts(file, names) {
   const want = names.includes('all') ? Object.keys(j.parts) : names, bad = want.filter((n) => !Object.hasOwn(j.parts, n));
   if (bad.length) throw new Error(`not locked: ${bad.join(', ')}. Locked: ${Object.keys(j.parts).join(', ')}`);
   for (const n of want) delete j.parts[n]; writeLocks(file, j); return want;
+}
+
+const TYPES = { Float32Array, Uint32Array, Uint16Array, Uint8Array, Int16Array, Int8Array };
+const packGeo = (g) => ({ attr: Object.fromEntries(Object.entries(g.attributes).map(([k, a]) => [k, { t: a.array.constructor.name, s: a.itemSize, n: a.normalized, d: b64(a.array) }])), index: g.index ? { t: g.index.array.constructor.name, d: b64(g.index.array) } : null });
+/** Rebuild a stored geometry. Texture coordinates come from the same vertex of the current part (the texture's layout moves when other parts change). */
+function unpackGeo(P, now, THREE) {
+  const g = new THREE.BufferGeometry();
+  for (const [k, a] of Object.entries(P.attr)) g.setAttribute(k, new THREE.BufferAttribute(un64(a.d, TYPES[a.t]), a.s, a.n));
+  if (P.index) g.setIndex(new THREE.BufferAttribute(un64(P.index.d, TYPES[P.index.t]), 1));
+  const at = (G, v) => [G.attributes.position, G.attributes.normal].map((a) => (a ? [0, 1, 2].map((c) => a.array[v * 3 + c].toFixed(5)).join() : '')).join('|');
+  const where = new Map(); for (let v = 0; v < now.attributes.position.count; v++) if (!where.has(at(now, v))) where.set(at(now, v), v);
+  for (const k of ['uv', 'uv1']) { const src = now.attributes[k], dst = g.attributes[k]; if (!src || !dst) continue;
+    for (let v = 0; v < dst.count; v++) { const w = where.get(at(g, v)); if (w !== undefined) for (let c = 0; c < dst.itemSize; c++) dst.array[v * dst.itemSize + c] = src.array[w * src.itemSize + c]; } }
+  g.computeBoundingBox(); return g;
+}
+const count = (g) => (g.index ? g.index.count : g.attributes.position.count) / 3;
+
+/**
+ * Put every locked part back exactly, at every level, after simplifying and level building. Nothing is changed to make room:
+ * whatever cannot be kept, or no longer fits, is listed in the returned conflicts, with numbers.
+ */
+export function pinLevels(built, locks, THREE) {
+  const conflicts = [], levels = new Set([0, ...built.lods.map((L) => L.level)]), pinned = {};
+  for (const [name, L] of Object.entries(locks.parts)) {
+    const p = built.parts.find((x) => x.name === name); if (!p) continue;
+    if (!L.levels) { conflicts.push(`locked part "${name}" was locked before detail levels were stored, so its levels are not guaranteed (kiln lock ${built.meta.name} ${name} --update)`); continue; }
+    const g0 = unpackGeo(L.levels[0], p.geometry, THREE);
+    for (const L2 of built.lods) {
+      if (!(L2.level in L.levels)) { conflicts.push(`detail level ${L2.level} has no locked copy of "${name}" (the level was added after locking): this level is not pinned`); continue; }
+      const had = L2.parts.get(name); L2.tris -= had ? count(had) : 0;
+      if (L.levels[L2.level]) { const g = unpackGeo(L.levels[L2.level], p.geometry, THREE); L2.parts.set(name, g); L2.tris += count(g); L2.dropped = L2.dropped.filter((n) => n !== name); }
+      else { L2.parts.delete(name); if (!L2.dropped.includes(name)) L2.dropped.push(name); }
+    }
+    for (const n of Object.keys(L.levels).map(Number)) if (!levels.has(n)) conflicts.push(`locked detail level ${n} of "${name}" is no longer exported (meta.lods or meta.detail changed)`);
+    p.geometry = g0; p.tris = count(g0); pinned[name] = p.tris;
+  }
+  return { conflicts, pinned };
+}
+
+/** Triangle budgets per level (meta.budget, times the level's share), only for assets with locked parts. */
+export function budgetConflicts(built, pin) {
+  const b = built.meta.budget; if (!b) return [];
+  const rows = [{ level: 0, share: 1, tris: built.parts.reduce((s, p) => s + p.tris, 0) }, ...built.lods], out = [];
+  for (const r of rows) {
+    const max = Math.round(b * r.share); if (r.tris <= max) continue;
+    const locked = Object.keys(pin.pinned).reduce((s, n) => { const g = r.level === 0 ? built.parts.find((p) => p.name === n)?.geometry : r.parts.get(n); return s + (g ? count(g) : 0); }, 0);
+    out.push(`detail level ${r.level} is ${r.tris - max} triangles short of fitting its budget: ${r.tris} used, ${max} allowed, ${locked} of them in locked parts. Nothing locked was changed: raise meta.budget, remove ${r.tris - max} triangles from unlocked parts, or unlock a part`);
+  }
+  return out;
+}
+
+/** Names the previous contract listed that the new one does not. */
+export function brokenPromises(was, now) {
+  const names = (x) => (Array.isArray(x) ? x.map((e) => (typeof e === 'string' ? e : e?.name)) : Object.keys(x || {})).filter(Boolean), out = [];
+  for (const k of ['parts', 'anchors', 'joints', 'options', 'states']) { const have = new Set(names(now[k])), gone = names(was[k]).filter((n) => !have.has(n)); if (gone.length) out.push(`the last contract promised ${gone.length} ${k} that this build no longer has: ${gone.join(', ')}`); }
+  return out;
 }

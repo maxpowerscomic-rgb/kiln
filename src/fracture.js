@@ -194,11 +194,13 @@ export function fracture(k, built, settings) {
     for (let t = 0; t < idx.length; t += 3) { a.fromBufferAttribute(pos, idx[t]); b.fromBufferAttribute(pos, idx[t + 1]); c.fromBufferAttribute(pos, idx[t + 2]); area += b.sub(a).cross(c.sub(a)).length() / 2; }
     return { p, matName, mat, area, root: poseRoot(p) };
   });
-  const cuttable = info.filter((x) => x.mat.pieces > 0), totalArea = cuttable.reduce((s, x) => s + x.area, 0) || 1;
+  const cuttable = info.filter((x) => x.mat.pieces > 0), ownArea = cuttable.reduce((s, x) => s + x.area, 0) || 1;
+  // A family export (src/family.js) shares piece counts out by one member's size, so an identical part breaks identically in all of them.
+  const totalArea = settings.ref?.area || ownArea, across = settings.ref?.size || D;
   // No part comes through a break untouched: every part but a 'fixed' one is cut at least twice (three times if it is a big part).
   for (const x of info) {
     if (!(x.mat.pieces > 0)) { x.n = 1; continue; }
-    const s = x.p.geometry.boundingBox.getSize(new THREE.Vector3()), share = Math.max(s.x, s.y, s.z) / D, least = share >= 0.15 ? 3 : 2;
+    const s = x.p.geometry.boundingBox.getSize(new THREE.Vector3()), share = Math.max(s.x, s.y, s.z) / across, least = share >= 0.15 ? 3 : 2;
     x.n = Math.max(least, Math.min(40, Math.round(settings.pieces * (x.area / totalArea) * x.mat.pieces)));
   }
 
@@ -361,9 +363,11 @@ export function fracture(k, built, settings) {
   for (const f of frags) if (f.m !== f.x.p.shape.m) free(f.m);
 
   const used = [...new Set(pieces.map((p) => p.material))];
-  return {
+  const out = {
     settings, pieces, bonds, warnings,
     materials: Object.fromEntries(used.map((n) => { const { bounce, grip, puff, sparks } = MATERIALS[n]; return [n, { bounce, grip, puff, sparks }]; })),
     stats: { pieces: pieces.length, bonds: bonds.length, tris: pieces.reduce((s, p) => s + p.tris, 0), mass: r4(pieces.reduce((s, p) => s + p.mass, 0)), ms: Date.now() - t0, lap: { ...lap, pairs, cuts } },
   };
+  Object.defineProperty(out, 'ref', { value: { area: totalArea, size: across } });      // for family exports; not part of the result that is cached or exported
+  return out;
 }
