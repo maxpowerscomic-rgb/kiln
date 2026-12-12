@@ -158,6 +158,7 @@ Every job's time, stage durations, build count, tokens (new, re-read, written) a
 | `... build <asset> --views="3/4,front,side@0.8x4" --cell=320` | picks the views and the size of each image |
 | `node bin/kiln.js lock <asset> <part ...\|all> [--update]` | keeps parts exactly as they are now through every later build; `unlock` lets the code decide again; with no part, lists them (`docs/locks.md`) |
 | `node bin/kiln.js wear <asset> [--edges=0.6 --dirt=0.4 --ao=1]` | a quick picture of light, medium and heavy wear in a second or two, before any bake (`docs/textures.md`) |
+| `node bin/kiln.js build <asset> --only=hat,visor` | fails if anything but those parts moved or changed since the last good export (`docs/watch.md`) |
 | `node bin/kiln.js diff old.glb new.glb` | which named parts moved or changed, at every detail level (`docs/family.md`) |
 | `node bin/kiln.js patch <asset> <part>` | timed test bake of one part at final size |
 | `node bin/kiln.js family <name> [asset ...]` | one shared body plus each member's differences |

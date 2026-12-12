@@ -117,9 +117,9 @@ function runKiln(args, { early = null, timeout = BUILD_TIMEOUT_MS } = {}) {
   });
 }
 
-async function buildAsset(name, { rig = false } = {}) {
+async function buildAsset(name, { rig = false, only, acceptChanges = false } = {}) {
   const file = existingAsset(name), t0 = Date.now();
-  const { code, out, err } = await runBuild(file, rig ? ['--rig'] : []);
+  const { code, out, err } = await runBuild(file, [...(rig ? ['--rig'] : []), ...(only ? [`--only=${only.join(',') || 'none'}`] : []), ...(acceptChanges ? ['--accept-changes'] : [])]);
   const m = GLB_LINE.exec(out);
   if (!m) {
     const why = (err || out).split('\n').filter((l) => !/^\s+at .*node:internal/.test(l)).join('\n').trim();   // drop Node's own stack frames
@@ -161,6 +161,7 @@ function formatReport(r) {
   if (r.match) L.push(`  match ${r.match.score}/100 vs reference  (silhouette overlap: ${Object.entries(r.match.views).map(([k, v]) => k + ' ' + v + '%').join(', ')}; triangles ${r.match.triRatio}x)`);
   for (const e of r.errors) L.push('  ERROR ' + e);
   for (const w of r.warnings || []) L.push('  warn  ' + w);
+  for (const l of r.watchLines || []) L.push('  ' + l);
   L.push(`  glb   ${r.glb}`);
   if (r.sheet) L.push(`  sheet ${r.sheet}`);
   return L.join('\n');
@@ -174,9 +175,9 @@ function image(file) {
 }
 
 /** Build, render the sheet, score against the reference, save the report: what `kiln build` does. */
-async function buildAndLook(name, { views, cell, rig = false }, extraLines = []) {
+async function buildAndLook(name, { views, cell, rig = false, only, acceptChanges = false }, extraLines = []) {
   const viewList = parseViews(views);
-  const { report, reportFile, buildMs } = await buildAsset(name, { rig });
+  const { report, reportFile, buildMs } = await buildAsset(name, { rig, only, acceptChanges });
   // a rig build with errors writes its report but no model: say why, with nothing to draw
   if (rig && report.errors.length) return { content: [text([formatReport(report), ...extraLines, `  no sheet: the rig build failed (build ${buildMs} ms)`].join('\n'))], isError: true };
   const t1 = Date.now();
@@ -231,8 +232,10 @@ function tool(name, config, handler) {
 tool('kiln_build', {
   title: 'Build an asset and look at it',
   description: 'Build assets/<asset>.kiln.js into out/<asset>.glb, check it, and render a contact sheet. Returns the text report (triangles, parts, size, errors, warnings, match score against the reference if the asset has one) and the sheet as a PNG image, with the reference model in a second row when there is one. ' + RUNS_CODE,
-  inputSchema: { asset: assetArg, views: viewsArg, cell: cellArg, rig: z.boolean().optional().describe('Build the skinned model instead (out/<asset>.rig.glb, .rig.contract.json, .rig.report.json, .rig.sheet.png), as `kiln build <asset> --rig`: bones from the asset\'s joints, a body kit (parts.humanoid), meta.rig or assets/<asset>.rig.json. The report adds the bone tree, the anchors\' bones and the rest-pose checks. The plain model is not touched. Default false.') },
-}, ({ asset, views, cell = DEFAULT_CELL, rig = false }) => buildAndLook(assetName(asset), { views, cell, rig }));
+  inputSchema: { asset: assetArg, views: viewsArg, cell: cellArg, rig: z.boolean().optional().describe('Build the skinned model instead (out/<asset>.rig.glb, .rig.contract.json, .rig.report.json, .rig.sheet.png), as `kiln build <asset> --rig`: bones from the asset\'s joints, a body kit (parts.humanoid), meta.rig or assets/<asset>.rig.json. The report adds the bone tree, the anchors\' bones and the rest-pose checks. The plain model is not touched. Default false.'),
+    only: z.array(z.string().regex(/^[^,]+$/)).optional().describe('The parts you mean to change. Every export is compared with the last good one, part by part at every detail level; with this set, a change to anything else fails the build and the last good model stays. [] means nothing may change. Anchors are "anchor grip", clips "clip walk".'),
+    accept_changes: z.boolean().optional().describe('Let reported violations through, only when the user agreed to them.') },
+}, ({ asset, views, cell = DEFAULT_CELL, rig = false, only, accept_changes = false }) => buildAndLook(assetName(asset), { views, cell, rig, only, acceptChanges: accept_changes }));
 
 tool('kiln_motion', {
   title: 'Motion sheets of a rigged character',

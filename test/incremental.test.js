@@ -254,6 +254,6 @@ test('kiln build with KILN_INCREMENTAL=1, three times in a row: the third prints
   assert.match(outs[0].stdout, /cache run 1 miss/); assert.match(outs[1].stdout, /cache run .*1 verified/); assert.match(outs[2].stdout, /cache run 1 hit/);
   for (const f of ['barrel.glb', 'barrel.contract.json', 'barrel.timeline.json', 'barrel.timeline.glb']) assert.ok(fs.readFileSync(path.join(cold, f)).equals(fs.readFileSync(path.join(inc, f))), `${f} equals the cold build's`);
   const rc = JSON.parse(fs.readFileSync(path.join(cold, 'barrel.report.json'), 'utf8')), ri = JSON.parse(fs.readFileSync(path.join(inc, 'barrel.report.json'), 'utf8'));
-  const strip = (r) => JSON.parse(JSON.stringify(r, (k, v) => (['timings', 'ms', 'lap', 'glb'].includes(k) ? undefined : v))); assert.deepEqual(strip(ri), strip(rc), 'the report too (minus timings)');
+  const strip = (r) => JSON.parse(JSON.stringify(r, (k, v) => (['timings', 'ms', 'lap', 'glb', 'watch', 'watchLines'].includes(k) ? undefined : v))); assert.deepEqual(strip(ri), strip(rc), 'the report too (minus timings)');
   // no wall-clock assertion here (it flakes on a loaded machine): the served run is proved by the hit line and the equal files
 });

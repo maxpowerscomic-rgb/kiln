@@ -88,6 +88,7 @@ async function build(file, { sheet = true } = {}) {
   fs.writeFileSync(path.join(stg.dir, name + '.contract.json'), JSON.stringify(contract, null, 2));
   // only a build without errors replaces the good files in out/
   if (flags.strict) strictErrors(report);
+  await watch(stg, report, name, file, built.parts);
   if (sheet) {       // the preview is part of the set: if it cannot be drawn, nothing in out/ is replaced
     const { renderSheet, matchScore } = await import('../src/render.js'), hasRef = built.meta.ref && fs.existsSync(built.meta.ref), rows = [{ label: name, glb, stats: report }];
     if (hasRef) rows.push({ label: 'reference: ' + path.basename(built.meta.ref), glb: built.meta.ref });
@@ -102,6 +103,16 @@ async function build(file, { sheet = true } = {}) {
 
 /** --strict: every measured defect counts as a failure, not only the gated ones. */
 function strictErrors(report) { for (const d of report.defects || []) if (d.gate !== 'fail') report.errors.push(`strict: ${d.code} ${d.part || '-'}: ${d.evidence}`); }
+/** Compare the new file with the last good one, part by part (src/watch.js). Violations are errors, so nothing is replaced. */
+async function watch(stg, report, base, file, parts) {
+  const after = path.join(stg.dir, base + '.glb'); if (!fs.existsSync(after)) return;
+  const { watchExport, watchLines } = await import('../src/watch.js'), { readLocks } = await import('../src/lock.js');
+  let last = null; try { last = JSON.parse(fs.readFileSync(path.join(OUT, base + '.report.json'), 'utf8')); } catch { /* first build */ }
+  if (flags.only === true) throw new Error('--only names the parts that may change: --only=hat,visor, or --only=none');
+  const only = flags.only === undefined ? null : String(flags.only).split(',').map((x) => x.trim()).filter((x) => x && x !== 'none');
+  report.watch = await watchExport({ before: path.join(OUT, base + '.glb'), after, only, locks: readLocks(file), last, parts, accept: !!flags['accept-changes'] });
+  report.errors.push(...report.watch.violations.map((v) => `watch: ${v}`)); report.watchLines = watchLines(report.watch);
+}
 /** The last step of a build: model, contract, report and sheet go to out/ together, or (with errors) to out/failed/. */
 function promote(stg, report, base, stale) {
   const ok = !report.errors.length, to = ok ? OUT : path.join(OUT, 'failed');
@@ -177,6 +188,7 @@ async function buildRig(file, { sheet = true } = {}) {
   }
   report.ms = Date.now() - t0;
   if (flags.strict) { (await import('../src/gates.js')).gateReport(built, report, {}); strictErrors(report); }
+  await watch(stg, report, name + '.rig', file, built.parts);
   if (sheet && !report.errors.length) await (await import('../src/render.js')).renderSheet([{ label: name + ' (rig)', glb, stats: report }], path.join(stg.dir, name + '.rig.sheet.png'), { views: flags.views?.split(','), cell: flags.cell ? +flags.cell : undefined });
   promote(stg, report, name + '.rig');
   return report;
@@ -235,6 +247,7 @@ function print(r) {
   for (const l of r.printLines || []) console.log(l);   // the measured checks' lines (defectLines in src/gates.js); none when checks are off
   console.log(`  glb   ${r.glb}`);
   if (r.sheet) console.log(`  sheet ${r.sheet}`);
+  for (const l of r.watchLines || []) console.log('  ' + l);
 }
 
 try {
@@ -263,7 +276,7 @@ try {
     console.log(`Locked parts of ${args[0]}: ${Object.keys(readLocks(f)?.parts || {}).join(', ') || 'none'}`);
   } else if (cmd === 'diff') {      // kiln diff old.glb new.glb: which named parts moved or changed, and by how much, at every detail level
     if (args.length !== 2) throw new Error('kiln diff <old.glb> <new.glb>');
-    const { compareExports, diffText } = await import('../src/exportdiff.js'), r = await compareExports(args[0], args[1], flags.tolerance === undefined ? undefined : +flags.tolerance / 1000);      // --tolerance=mm (default 0.01)
+    const { compareExports, diffText } = await import('../src/exportdiff.js'), r = await compareExports(args[0], args[1], flags.tolerance === undefined ? undefined : +flags.tolerance / 1000, { colour: true });      // --tolerance=mm (default 0.01)
     console.log(flags.json ? JSON.stringify(r, null, 2) : diffText(r));
   } else if (cmd === 'patch') {      // kiln patch <asset> <part> [--view=front]: bake one part at final size, timed, with an estimate for the whole asset
     const { patchBake, patchText } = await import('../src/patchbake.js'), f = assetFile(args[0]), r = await patchBake(f, args[1], { view: typeof flags.view === 'string' ? flags.view : undefined });
