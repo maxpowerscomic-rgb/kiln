@@ -63,7 +63,7 @@ export function simplifyPart(g, share, maxErr, keepWhole, permissive) {
   // Normals keep creases; UV weight keeps texture charts from sliding (seams themselves are always kept).
   const A = new Float32Array(n * 5);
   for (let v = 0; v < n; v++) { if (N) A.set([N[v * 3], N[v * 3 + 1], N[v * 3 + 2]], v * 5); if (UV) A.set([UV[v * 2], UV[v * 2 + 1]], v * 5 + 3); }
-  const target = Math.max(12, Math.floor(tris * share)) * 3;
+  const target = Math.min(idx.length, Math.max(12, Math.floor(tris * share)) * 3);
   // Prune removes loose bits (bolts, rivets) smaller than the error cap; the part itself is never emptied if it must stay.
   // Kiln's creased, chart-unwrapped parts split nearly every vertex, so strict seam keeping barely simplifies them.
   // Permissive lets the simplifier cross a seam when the normal and UV change little there (the weights price it).

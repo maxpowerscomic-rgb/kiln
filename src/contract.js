@@ -31,6 +31,8 @@ export const V2_NESTED = { effects: ['size', 'color', 'rate', 'intensity', 'rand
 export const LICENCE_OUTPUT = 'none set for this asset (Kiln\'s own Apache-2.0 licence does not decide it; see LICENSE)';
 
 const r = (v) => +(+v).toFixed(4);
+// under 1 cm across, four decimals would round real sizes to zero, so those assets keep four significant digits
+const fine = (v) => (Math.abs(v) > 1e-9 ? +(+v).toPrecision(4) : 0);
 const sha = (x) => crypto.createHash('sha256').update(x).digest('hex');
 const readJSON = (f, d = null) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return d; } };
 /** A file read once per process (and again only when it changes): library.json and the evidence store, read for provenance. */
@@ -69,12 +71,12 @@ function contractV1(built, report, ctx) {
   const rootOf = (p, n = 0) => { const up = p.rides && parts.find((q) => q.name === p.rides); return up && n < 50 ? rootOf(up, n + 1) : p.name; };
   const groups = Object.entries(parts.reduce((g, p) => { (g[rootOf(p)] ||= []).push(p.name); return g; }, {})).filter(([, m]) => m.length > 1).map(([root, members]) => ({ root, parts: members }));
   const anchors = (built.anchors || []).map((a) => ({ name: a.name, node: 'anchor_' + a.name, at: a.at.map(r), rot: a.rot, attach: attachOf(a, ctx) }));
-  const size = b.getSize(new THREE.Vector3()).toArray().map(r);
+  const tiny = Math.max(...b.getSize(new THREE.Vector3()).toArray()) < 0.01, size = b.getSize(new THREE.Vector3()).toArray().map(tiny ? fine : r);
   const options = Object.entries(built.options?.defs || {}).map(([key, d]) => ({ key, label: d.label || key.replace(/_/g, ' '), on: [].concat(d.on || []), ...(d.choices ? { choices: d.choices } : { min: d.min, max: d.max, step: d.step ?? r((d.max - d.min) / 50) }), value: built.options.values[key] }));
   return {
     kiln: 1, name, placeholder: !!built.meta.placeholder, style: built.meta.style || 'standard',
     conventions: { units: 'metres', up: '+Y', forward: '+Z', origin: (built.meta.origin || 'base') === 'base' ? baseOrigin(built.meta) : 'where the hand grips it' },
-    size: { width: size[0], height: size[1], depth: size[2] }, bounds: { min: b.min.toArray().map(r), max: b.max.toArray().map(r) },
+    size: { width: size[0], height: size[1], depth: size[2] }, bounds: { min: b.min.toArray().map(tiny ? fine : r), max: b.max.toArray().map(tiny ? fine : r) },
     triangles: report?.tris ?? parts.reduce((s, p) => s + p.triangles, 0),
     files: { model: `${name}.glb`, source: `${name}.kiln.js` },
     parts, groups, joints, anchors, options,

@@ -12,19 +12,22 @@ export async function partsByLevel(file) {
     const parts = new Map(); levels.set(level, parts);
     scene.traverse((n) => {
       const mesh = n.getMesh(); if (!mesh) return;
-      const name = (n.getExtras().kilnPart || n.getName()).replace(/__lod\d+$/, ''), W = n.getWorldMatrix();
-      const e = parts.get(name) || { min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity], tris: 0, points: new Set() }; parts.set(name, e);
+      const own = (n.getExtras().kilnPart || n.getName()).replace(/__lod\d+$/, ''), W = n.getWorldMatrix(), merged = n.getExtras().kilnMerged;
+      const entry = (name) => { let e = parts.get(name); if (!e) parts.set(name, (e = { min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity], tris: 0, points: new Set() })); return e; };
       for (const prim of mesh.listPrimitives()) {
-        const P = prim.getAttribute('POSITION'), v = [0, 0, 0]; e.tris += (prim.getIndices()?.getCount() || P.getCount()) / 3;
-        for (let i = 0; i < P.getCount(); i++) { P.getElement(i, v); const w = [0, 1, 2].map((k) => W[k] * v[0] + W[4 + k] * v[1] + W[8 + k] * v[2] + W[12 + k]); for (let k = 0; k < 3; k++) { e.min[k] = Math.min(e.min[k], w[k]); e.max[k] = Math.max(e.max[k], w[k]); } e.points.add(w.map((x) => x.toFixed(4)).join()); }
+        // a merged node holds several named parts: _PART says whose each vertex is
+        const P = prim.getAttribute('POSITION'), ids = merged ? prim.getAttribute(merged.attribute) : null, name = (i) => (ids ? merged.parts[ids.getScalar(i)] : own), v = [0, 0, 0];
+        const index = prim.getIndices(), count = index ? index.getCount() : P.getCount();
+        for (let t = 0; t < count; t += 3) entry(name(index ? index.getScalar(t) : t)).tris += 1;
+        for (let i = 0; i < P.getCount(); i++) { P.getElement(i, v); const w = [0, 1, 2].map((k) => W[k] * v[0] + W[4 + k] * v[1] + W[8 + k] * v[2] + W[12 + k]), e = entry(name(i)); for (let k = 0; k < 3; k++) { e.min[k] = Math.min(e.min[k], w[k]); e.max[k] = Math.max(e.max[k], w[k]); } e.points.add(w.map((x) => x.toFixed(5)).join()); }
       }
     });
     for (const e of parts.values()) e.centre = e.min.map((v, k) => (v + e.max[k]) / 2);
   }
   return levels;
 }
-const mm = (x) => Math.round(x * 1e4) / 10;      // metres -> millimetres, one decimal
-export async function compareExports(a, b, tolerance = 0.0005) {
+const mm = (x) => Math.round(x * 1e6) / 1e3;      // metres -> millimetres, three decimals
+export async function compareExports(a, b, tolerance = 0.00001) {
   const A = await partsByLevel(a), B = await partsByLevel(b), rows = [];
   for (const level of [...new Set([...A.keys(), ...B.keys()])].sort((x, y) => x - y)) {
     if (!A.has(level) || !B.has(level)) { rows.push({ level, part: '*', change: A.has(level) ? 'level removed' : 'level added' }); continue; }

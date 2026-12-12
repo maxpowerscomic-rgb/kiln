@@ -181,6 +181,8 @@ export async function simplifyBuilt(built, target) {
   const live = built.parts.filter((p) => !p.card && p.geometry.index), before = built.parts.reduce((s, p) => s + p.tris, 0);
   const fixed = before - live.reduce((s, p) => s + p.tris, 0);
   const size = built.bounds.getSize(new THREE.Vector3()), big = Math.max(size.x, size.y, size.z) || 1;
+  const adrift = async () => { const { checkContact } = await import('./gates.js'); return new Set(checkContact(built).filter((d) => d.code === 'floating_part' || d.code === 'parts_not_touching').map((d) => d.part)); };
+  const loose = before > target && live.length ? await adrift() : null;
   if (before > target && live.length) {
     // two passes: the share asked, then a tighter one if the error caps held some parts back
     for (const pass of [0, 1]) {
@@ -193,6 +195,7 @@ export async function simplifyBuilt(built, target) {
       }
     }
   }
+  if (loose) { const now = [...(await adrift())].filter((n) => !loose.has(n)); if (now.length) (built.conflicts ||= []).push(`simplifying to ${target} triangles set ${now.length} part${now.length > 1 ? 's' : ''} adrift (${now.slice(0, 8).join(', ')}${now.length > 8 ? ', ...' : ''}): raise meta.simplify`); }
   built.simplified = { asked: target, before, after: built.parts.reduce((s, p) => s + p.tris, 0) };
   return built.simplified;
 }

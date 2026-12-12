@@ -64,9 +64,9 @@ async function build(file, { sheet = true } = {}) {
   const t0 = Date.now();
   const built = await buildAsset(file);
   const stage = (await import('../src/buildgraph.js')).stageTimer(built.timings);      // stage times: report.timings (always); printed with --timings or in incremental mode
-  const name = built.meta.name, glb = path.join(OUT, name + '.glb');
+  const name = built.meta.name, stg = (await import('../src/promote.js')).staging(OUT, name), glb = path.join(stg.dir, name + '.glb');
   await stage('export', () => exportGLB(built, glb));
-  await exportTimeline(built, path.join(OUT, name));
+  await exportTimeline(built, path.join(stg.dir, name));
   const report = { ...(await stage('check', async () => check(built))), glb, ref: built.meta.ref || null, refImages: built.meta.refImages || [], ms: Date.now() - t0 };
   // Contract v2 (docs/contract.md): --contract-rig adds the rig block to the plain build's contract (the skinned model is still kiln build --rig).
   const cctx = { file, ...(flags['contract-rig'] && await rigBlockFor(built)) };
@@ -79,13 +79,16 @@ async function build(file, { sheet = true } = {}) {
   report.lods = (built.lods || []).map((L) => ({ level: L.level, share: L.share, tris: L.tris, scene: 'kiln_lod' + L.level, dropped: L.dropped }));
   report.options = built.options.values;
   // A state that changes the shape (through options) is its own model file beside the main one.
-  for (const f of fs.readdirSync(OUT)) if (f.startsWith(name + '.state-') && f.endsWith('.glb')) fs.rmSync(path.join(OUT, f));
   // (incremental mode reuses a state model whose source and option values are the same as in an earlier build: src/buildgraph.js stateModel)
-  await stage('states', async () => { const { stateModel } = await import('../src/buildgraph.js'), inc = (await import('../src/cache.js')).incrementalCache(); for (const [sn, s] of Object.entries(built.states || {})) if (s.options) { const values = { ...built.options.values, ...s.options }, out = path.join(OUT, `${name}.state-${sn}.glb`); await stateModel(file, values, out, async () => { const b2 = await buildAsset(file, { timeline: false, options: values }); await exportGLB(b2, out); }, inc); } });
+  await stage('states', async () => { const { stateModel } = await import('../src/buildgraph.js'), inc = (await import('../src/cache.js')).incrementalCache(); for (const [sn, s] of Object.entries(built.states || {})) if (s.options) { const values = { ...built.options.values, ...s.options }, out = path.join(stg.dir, `${name}.state-${sn}.glb`); await stateModel(file, values, out, async () => { const b2 = await buildAsset(file, { timeline: false, options: values }); await exportGLB(b2, out); }, inc); } });
   report.timings = stage.timings;
   { const inc = (await import('../src/cache.js')).incrementalCache(); if (flags.timings || inc) Object.defineProperty(report, 'timingLines', { value: [(await import('../src/buildgraph.js')).timingLine(stage.finish()), ...(inc ? [`  cache ${inc.summary()}${!built.runCache ? '  (run not cached: this build did not look the run up)' : built.runCache.state === 'uncacheable' ? `  (this asset's run is not cached: ${built.runCache.reason})` : ''}`] : [])], enumerable: false, configurable: true }); }
   stage.finish();
-  fs.writeFileSync(path.join(OUT, name + '.contract.json'), JSON.stringify(contract, null, 2));
+  fs.writeFileSync(path.join(stg.dir, name + '.contract.json'), JSON.stringify(contract, null, 2));
+  // only a build without errors replaces the good files in out/
+  const ok = !report.errors.length, where = stg.settle(ok, (f) => f.startsWith(name + '.state-') && f.endsWith('.glb'));
+  report.glb = path.join(where, name + '.glb');
+  if (!ok) report.warnings.push(`this build FAILED: out/ still holds the last good files (if any); this attempt is in ${path.relative(ROOT, where)}/`);
   fs.writeFileSync(path.join(OUT, name + '.report.json'), JSON.stringify(report, null, 2));
   if (sheet) {
     fs.rmSync(path.join(OUT, name + '.sheet.png'), { force: true });   // a failed render must never leave the last picture looking current

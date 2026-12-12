@@ -204,7 +204,7 @@ export async function buildAsset(file, { timeline = true, options = null, breaka
   }
   if (locked) {      // locked parts go back exactly, at every level; anything that cannot is reported, never altered to fit
     const pin = lockMod.pinLevels(built, locked, THREE);
-    built.conflicts = [...pin.conflicts, ...lockMod.budgetConflicts(built, pin)]; built.pinned = pin.pinned;
+    built.conflicts = [...(built.conflicts || []), ...pin.conflicts, ...lockMod.budgetConflicts(built, pin)]; built.pinned = pin.pinned;
   }
   lap('fracture');
   built.timings = { load: T.load, run: T.run, parts: T.parts, bake: T.bake, lod: T.lod, fracture: T.fracture, total: Math.round(performance.now() - T.t0) };

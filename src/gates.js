@@ -319,7 +319,7 @@ export const GATE_VALUES = ['off', 'warn', 'fail'];
  * shared by more than two triangles in the exported mesh means two solids of one part touching along a seam, or welded
  * coincident vertices, not a broken export. It fired on good assets (docs/defect-census.md), so it is off unless asked for.
  */
-export const DEFAULT_GATES = { non_manifold: 'off', contract: 'fail', ground: 'fail' };   // ground: a base that does not rest where its contract says (y = 0, or its declared meta.ground offset) fails the build   // contract: a contract that fails contract.schema.json is a build error (stage 5)
+export const DEFAULT_GATES = { mesh: 'fail', non_manifold: 'off', contract: 'fail', ground: 'fail' };   // ground: a base that does not rest where its contract says (y = 0, or its declared meta.ground offset) fails the build   // contract: a contract that fails contract.schema.json is a build error (stage 5)
 
 /**
  * The gates from kiln.config.json (or KILN_CONFIG), with LIMITS merged under gates.limits. Values are read case-blind;

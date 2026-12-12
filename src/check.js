@@ -16,6 +16,7 @@ export function check(built) {
   for (const l of built.locked || []) if (l.state !== 'same') warnings.push(`part "${l.name}" is locked: ${l.state === 'changed' ? 'the code differs, and the locked copy was used' : 'the code no longer makes it, and the locked copy was kept'} (kiln unlock to let the code decide)`);
   const tris = parts.reduce((s, p) => s + p.tris, 0);
   const bb = built.bounds, size = bb.getSize(new THREE.Vector3());
+  { const big = Math.max(size.x, size.y, size.z); if (parts.length && big < 0.001) errors.push(`the whole asset is ${(big * 1e6).toFixed(1)} micrometres across: under 1 mm, so the units are almost certainly wrong (Kiln works in metres)`); }
 
   if (meta.budget && tris > meta.budget) errors.push(`${tris} triangles is over the budget of ${meta.budget}`);
   // Detail-explosion guard: no asset may exceed the hard ceiling, whatever budget it sets,
@@ -134,7 +135,7 @@ export function check(built) {
     stateList: Object.keys(built.states || {}),
     ...(built.breakable && { breakable: { material: built.breakable.settings.material, asked: built.breakable.settings.pieces, ...built.breakable.stats } }),
     optionList: Object.entries(defs).map(([key, d]) => ({ key, on: [].concat(d.on || []), ...(d.choices ? { choices: d.choices } : { min: d.min, max: d.max }) })),
-    size: [size.x, size.y, size.z].map((v) => +v.toFixed(4)),
+    size: [size.x, size.y, size.z].map((v) => (+v.toFixed(4) || +v.toPrecision(4))),
     partList: parts.map((p) => ({ name: p.name, swatch: p.surf ? 'surf ' + Object.keys(SURFS).find((k) => SURFS[k].kind === p.surf.kind && (p.surf.type ? k === p.surf.type : true)) : p.swatch, finish: p.finish.key, detail: p.detail || undefined, voxel: p.voxel || undefined, tris: p.tris, joint: p.joint ? p.joint.type : undefined, rides: p.rides || undefined })),
     // each effect names the part it sits on: the one whose bounds are nearest to its position
     effects: built.effects.map((e) => {
