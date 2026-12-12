@@ -1,12 +1,12 @@
 {
   "_comment": "What each role hands to Claude Code (argv and the environment it adds) and what localChat sends a local model, recorded from server/agent.js BEFORE the agent adapter (stage 9 H1) with a fake claude on PATH and a stub local server. test/agents.test.js compares today's calls with these: they must be byte-identical. Re-recorded 2026-12-10, owner-approved (new features added to the cheat sheet): builder, builder-revise, critic, judge, look, repair, brief, classify, research embed CHEATSHEET.md in --system-prompt; with the previous cheat sheet put back, each call's argv hashes to the argvSha recorded before, so nothing else changed. Re-recorded 2026-12-12 for the new sections and full command list in CHEATSHEET.md, which the owner asked for; every other text was unchanged (the previous recording matched with the previous sheet). Again for the limits section.",
   "builder": {
-    "argvSha": "7dfa6533fe999c6f6ef207c5048f7dfd5852ecfb146c150644f2d1fcd966c4b8",
+    "argvSha": "086fac743ebc890bc7759ecfdd9e1d0d4b71d48479995314091c71aa92c74a23",
     "argv": [
       "-p",
       "<sha256 85512c03b0e263ee>",
       "--system-prompt",
-      "<sha256 f5c21b700386a8fa>",
+      "<sha256 f4f5fe0ac55eda09>",
       "--tools",
       "Read,Write,Edit,Bash",
       "--allowedTools",
@@ -36,12 +36,12 @@
     }
   },
   "builder-revise": {
-    "argvSha": "aa8fc01a62c83f866555147f512c3ef8a45e0cb402b9acc542a0e5e1f4f85cd8",
+    "argvSha": "25912ca37e0ad47173ef06c24bb8649903d0af4e4be76fa6481b0230c43f445e",
     "argv": [
       "-p",
       "<sha256 f546eb74ce2cc8a4>",
       "--system-prompt",
-      "<sha256 f5c21b700386a8fa>",
+      "<sha256 f4f5fe0ac55eda09>",
       "--tools",
       "Read,Write,Edit,Bash",
       "--allowedTools",
@@ -71,12 +71,12 @@
     }
   },
   "critic": {
-    "argvSha": "68455e7e380b298c4f5d68c66a7d9306ed67ce208cbf116f86a9545b71b7434b",
+    "argvSha": "90922e01e9c7a18c95f9769e6efc29fa5f186dbb68100a27a4e08a8b41dcf041",
     "argv": [
       "-p",
       "<sha256 f15e22f738a264b6>",
       "--system-prompt",
-      "<sha256 64417749c0900949>",
+      "<sha256 d74ea8e8194bc13e>",
       "--tools",
       "Read",
       "--allowedTools",
@@ -101,12 +101,12 @@
     }
   },
   "judge": {
-    "argvSha": "9101ed6a1d42efcf3b2499c1676939d4ac53e504102c982b21c1229cbf6fa188",
+    "argvSha": "18964c7aa4ba5ce298fd5d6f08f72cf3095f188c5379b3a453c6817bb0046c7d",
     "argv": [
       "-p",
       "<sha256 93743f4df14af38b>",
       "--system-prompt",
-      "<sha256 64417749c0900949>",
+      "<sha256 d74ea8e8194bc13e>",
       "--tools",
       "Read",
       "--allowedTools",
@@ -131,12 +131,12 @@
     }
   },
   "look": {
-    "argvSha": "398f2a2406bd1a4267c04b3fe100c1c094686ebf51f363ac27cc0b421e85b51c",
+    "argvSha": "44192bdbcd2f07a132bf06a24a9aba38e4918050804bee2ea32024635bdab9fd",
     "argv": [
       "-p",
       "<sha256 1ce7d26b003beeff>",
       "--system-prompt",
-      "<sha256 64417749c0900949>",
+      "<sha256 d74ea8e8194bc13e>",
       "--tools",
       "Read",
       "--allowedTools",
@@ -159,12 +159,12 @@
     }
   },
   "repair": {
-    "argvSha": "be21a3116135b141b681488ec6be500c58c83133dae35ddd7b828d7ff8a74bad",
+    "argvSha": "d195b0c20e5b355d2351b294a126cf2be6236001f4355101833ead08670f0ef8",
     "argv": [
       "-p",
       "<sha256 ef31c96e8bcfc979>",
       "--system-prompt",
-      "<sha256 64417749c0900949>",
+      "<sha256 d74ea8e8194bc13e>",
       "--tools",
       "",
       "--output-format",
@@ -187,12 +187,12 @@
     }
   },
   "brief": {
-    "argvSha": "0078dd9b5d0eda146b8276b6ff1a9034237af165047a3344726863d4de473585",
+    "argvSha": "3626241fec7847304f2d8b19ed309261f11edb62f9f47094bba7fadaf22cefb0",
     "argv": [
       "-p",
       "<sha256 70101d3bca86b79e>",
       "--system-prompt",
-      "<sha256 54102ea0ead5776d>",
+      "<sha256 d19fffb99b67f348>",
       "--tools",
       "Read",
       "--allowedTools",
@@ -217,12 +217,12 @@
     }
   },
   "classify": {
-    "argvSha": "4900cae16194df29e63d1f569cd18c106d1e2286706888ca3d54c18a97db8836",
+    "argvSha": "c2b54e8e548d5d9459a093e227879fd5488abeca4abe812a689892bd1ebfde35",
     "argv": [
       "-p",
       "<sha256 0250e9d38975573d>",
       "--system-prompt",
-      "<sha256 8de1591485eadd11>",
+      "<sha256 777f3ed32ba83934>",
       "--tools",
       "",
       "--output-format",
@@ -245,12 +245,12 @@
     }
   },
   "research": {
-    "argvSha": "8977402cfe54cdc2aeb69e3d2085a9f356ed0d535b1ed95aebfec1c3615e0179",
+    "argvSha": "eb5b1ce497d352c01208d388241acc003f3a6f953502f48dc696f9638e1e2c4e",
     "argv": [
       "-p",
       "<sha256 52f1cd71f5ab545f>",
       "--system-prompt",
-      "<sha256 8de1591485eadd11>",
+      "<sha256 777f3ed32ba83934>",
       "--tools",
       "WebSearch,WebFetch",
       "--allowedTools",

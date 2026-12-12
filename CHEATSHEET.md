@@ -343,6 +343,13 @@ For a crew or any set that shares a type or style: build the common parts from o
 - `build <id> --contract-rig` adds the rig block to the plain model's contract. `--timings` prints stage times, `--graph` the dependency graph, and `KILN_INCREMENTAL=1` before a build reuses unchanged work.
 - Rigged characters: `build <id> --rig --skinning=smooth` bends one-piece skins smoothly (or `skinning: 'smooth'` in the rig); `--borrow` adds clips from a local KayKit pack if the user has one. Look with `motion <id> [clip] --quick`, `motion <id> --pose=...`, `--compare`. Details: `docs/characters.md`.
 
+## Safe output, budget plan, hoses
+
+- A build with errors never replaces the last good model: it goes to `out/failed/` (rigged `--rig` builds are not yet protected this way). Flipped or inside-out geometry, simplifying that sets parts adrift, and assets under 1 mm across are errors. `build <id> --strict` makes every measured defect an error.
+- `plan <id>`: before building, the fewest triangles each level can reach, any shortfall, and a rough break-piece count. An estimate, not a promise.
+- Hose or cable: `part('hose', shape, { span: ['chest', 'hand_r'] })` pins the end nearest the first bone to it and the other end to the second, blended between (`--rig` only). Give it enough segments along its length. It stretches straight; it does not sag or collide.
+- `diff old.glb new.glb [--tolerance=mm]` (default 0.01) sees inside merged meshes and reports changed normals. It does not compare skin weights or clips.
+
 ## What to expect: limits of each feature
 
 Read a feature's row before you use it or promise it to the user. **Money:** every `kiln` command in this sheet runs on the user's machine for free, except `ask` and the paid `bench` tiers. Prompt jobs in the app (create, edit, review) run Claude on the user's plan or API: about $1.30 and 9 minutes to create, $2.20 to edit (one cost $12), $0.16 to $0.35 per review, at API prices on the author's assets. Times below are from one Mac; treat them as rough. Nothing here has been tried on Linux or Windows.

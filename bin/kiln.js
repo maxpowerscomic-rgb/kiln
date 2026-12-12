@@ -86,6 +86,8 @@ async function build(file, { sheet = true } = {}) {
   stage.finish();
   fs.writeFileSync(path.join(stg.dir, name + '.contract.json'), JSON.stringify(contract, null, 2));
   // only a build without errors replaces the good files in out/
+  // --strict: every measured defect counts as a failure, not only the gated ones
+  if (flags.strict) for (const d of report.defects || []) if (d.gate !== 'fail') report.errors.push(`strict: ${d.code} ${d.part || '-'}: ${d.evidence}`);
   const ok = !report.errors.length, where = stg.settle(ok, (f) => f.startsWith(name + '.state-') && f.endsWith('.glb'));
   report.glb = path.join(where, name + '.glb');
   if (!ok) report.warnings.push(`this build FAILED: out/ still holds the last good files (if any); this attempt is in ${path.relative(ROOT, where)}/`);
@@ -263,7 +265,7 @@ try {
     console.log(`Locked parts of ${args[0]}: ${Object.keys(readLocks(f)?.parts || {}).join(', ') || 'none'}`);
   } else if (cmd === 'diff') {      // kiln diff old.glb new.glb: which named parts moved or changed, and by how much, at every detail level
     if (args.length !== 2) throw new Error('kiln diff <old.glb> <new.glb>');
-    const { compareExports, diffText } = await import('../src/exportdiff.js'), r = await compareExports(...args);
+    const { compareExports, diffText } = await import('../src/exportdiff.js'), r = await compareExports(args[0], args[1], flags.tolerance === undefined ? undefined : +flags.tolerance / 1000);      // --tolerance=mm (default 0.01)
     console.log(flags.json ? JSON.stringify(r, null, 2) : diffText(r));
   } else if (cmd === 'patch') {      // kiln patch <asset> <part> [--view=front]: bake one part at final size, timed, with an estimate for the whole asset
     const { patchBake, patchText } = await import('../src/patchbake.js'), f = assetFile(args[0]), r = await patchBake(f, args[1], { view: typeof flags.view === 'string' ? flags.view : undefined });
@@ -272,6 +274,8 @@ try {
     const { buildFamily, familyText } = await import('../src/family.js'), name = args[0]; if (!/^[\w-]+$/.test(name || '')) throw new Error('kiln family <name> [asset ...] [--rig]');
     let files = args.slice(1).map(assetFile); if (!files.length) files = allAssets().filter((f) => new RegExp(`family:\\s*['"]${name}['"]`).test(fs.readFileSync(f, 'utf8')));
     const dir = path.join(OUT, 'family', name); fs.mkdirSync(dir, { recursive: true }); console.log(familyText(await buildFamily(name, files, dir, { rig: !!flags.rig })) + `\n${dir}`);
+  } else if (cmd === 'plan') {      // kiln plan <asset>: can the budget be met at each detail level, before building
+    const { budgetPlan, planText } = await import('../src/plan.js'); console.log(planText(await budgetPlan(assetFile(args[0]))));
   } else if (cmd === 'wear') {      // kiln wear <asset> [--edges=0.6 --dirt=0.4 --ao=1] [--views=3/4,front] [--cell=240]: a quick picture of wear, no bake
     const { wearPreview } = await import('../src/wearpreview.js'), f = assetFile(args[0]), num = (k) => (flags[k] === undefined ? undefined : flags[k] === true || flags[k] === '' ? NaN : +flags[k]);
     const r = await wearPreview(f, { edges: num('edges'), dirt: num('dirt'), ao: num('ao'), views: typeof flags.views === 'string' ? flags.views.split(',') : undefined, cell: +flags.cell || undefined });

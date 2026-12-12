@@ -44,3 +44,16 @@ test('a micrometre asset is refused, and its contract is not all zeros', async (
 test('flipped triangles are an error by default, and simplifying may not set parts adrift', async () => {
   const { DEFAULT_GATES } = await import('../src/gates.js'); assert.equal(DEFAULT_GATES.mesh, 'fail');
 });
+test('budget plan: 8 to 13 triangle parts get a plan with any shortfall stated', async () => {
+  const { budgetPlan } = await import('../src/plan.js');
+  for (const seg of [5, 6, 7]) { const p = await budgetPlan(write('p', `part('a', cone(0.5, 1, { seg: ${seg} }), { swatch: 'wood' })`, ', lods: [0.4, 0.12], budget: 6')); assert.ok(p.levels.length === 3 && p.levels[0].shortfall > 0, JSON.stringify(p)); }
+});
+test('a spanned hose keeps each end rigid on its own bone, also after a family export', async () => {
+  const hose = (id) => write(id, "...parts.humanoid({ height: 1.7 }).parts, part('hose', cyl(0.03, 0.8, { seg: 8 }).at(0, 0.8, -0.3), { swatch: 'iron', span: ['hips', 'head'] })").replace('', '');
+  const src = (id) => { const f = hose(id); fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace("name: '" + id + "'", "name: '" + id + "', budget: 9000").replace('({ box, cyl, cone, part })', '({ parts, cyl, part })').replace('=> [', '=> { const b = parts.humanoid({ height: 1.7 }); return { ...b, parts: [').replace('...parts.humanoid({ height: 1.7 }).parts', '...b.parts').replace(/\];\n$/, '] }; };\n')); return f; };
+  const { buildFamily } = await import('../src/family.js'), { NodeIO } = await import('@gltf-transform/core'), { ALL_EXTENSIONS } = await import('@gltf-transform/extensions');
+  const out = path.join(dir, 'fam'); fs.mkdirSync(out); const m = await buildFamily('h', [src('h1'), src('h2')], out, { rig: true });
+  const doc = await new NodeIO().registerExtensions(ALL_EXTENSIONS).read(path.join(out, m.body)), n = doc.getRoot().listNodes().find((x) => x.getMesh() && m.parts[x.getName()]?.name === 'hose');
+  const p = n.getMesh().listPrimitives()[0], J = p.getAttribute('JOINTS_0'), W = p.getAttribute('WEIGHTS_0'), P = p.getAttribute('POSITION'), bones = n.getExtras().kilnBones;
+  for (let i = 0; i < P.getCount(); i++) { const y = P.getElement(i, [])[1], j = J.getElement(i, []), w = W.getElement(i, []); if (y < 0.81 || y > 1.59) { assert.equal(w[0], 1); assert.equal(bones[j[0]], y < 1 ? 'hips' : 'head'); } }
+});

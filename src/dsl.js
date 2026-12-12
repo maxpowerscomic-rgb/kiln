@@ -328,15 +328,16 @@ export async function loadKit() {
    *   joint    : makes the part movable in games: { type: 'hinge' | 'spin' | 'slide', pivot: [x, y, z], axis: [x, y, z], range: [from, to] }
    *              hinge and spin turn about `axis` through `pivot` (range in degrees; spin needs none); slide moves along `axis` (range in metres)
    */
-  const PART_KEYS = ['surf', 'swatch', 'grad', 'gradAxis', 'paint', 'detail', 'detailSize', 'finish', 'smooth', 'under', 'voxel', 'bone', 'joint', 'rides', 'material', 'skin', 'bevel', 'detailNormal'];
+  const PART_KEYS = ['span', 'surf', 'swatch', 'grad', 'gradAxis', 'paint', 'detail', 'detailSize', 'finish', 'smooth', 'under', 'voxel', 'bone', 'joint', 'rides', 'material', 'skin', 'bevel', 'detailNormal'];
   const BREAK_MATERIALS = ['ceramic', 'glass', 'stone', 'wood', 'metal', 'soft', 'fixed'];          // how a part breaks (see src/fracture.js)
   const part = (name, shape, opts = {}) => {
-    const { surf = null, swatch = 'grey', grad = 'part', gradAxis = 'y', paint = null, detail = null, detailSize = 0.25, finish = null, smooth = 35, under = 0.8, voxel = 0, bone = null, joint = null, rides = null, material = null, skin = null, bevel = 0 } = opts;
+    const { surf = null, swatch = 'grey', grad = 'part', gradAxis = 'y', paint = null, detail = null, detailSize = 0.25, finish = null, smooth = 35, under = 0.8, voxel = 0, bone = null, joint = null, rides = null, material = null, skin = null, bevel = 0, span = null } = opts;
+    if (span && !(Array.isArray(span) && span.length === 2 && span[0] !== span[1])) throw new Error(`Part "${name}": span is two different bone names, e.g. ['chest', 'hand_r']`);
     if (bevel) shape = shape.bevel(bevel);   // round the part's hard edges (src/quality.js); off unless asked
     const unknown = Object.keys(opts).filter((k) => !PART_KEYS.includes(k));
     if (detail && paint) throw new Error(`Part "${name}": detail and paint cannot be combined; split it into two parts`);
     if (material && !BREAK_MATERIALS.includes(material)) throw new Error(`Part "${name}": unknown material "${material}". Known: ${BREAK_MATERIALS.join(', ')}`);
-    const spec = { name, shape, surf, swatch, grad, gradAxis, paint, detail, detailSize, finish, smooth, under, voxel, bone, joint, rides, material, unknown, ...(skin && { skin }), ...(opts.detailNormal && { detailNormal: opts.detailNormal }) };   // detailNormal: src/normalmap.js
+    const spec = { name, shape, surf, swatch, grad, gradAxis, paint, detail, detailSize, finish, smooth, under, voxel, bone, joint, rides, material, unknown, ...(skin && { skin }), ...(span && { span }), ...(opts.detailNormal && { detailNormal: opts.detailNormal }) };   // detailNormal: src/normalmap.js
     if (trace.on) trace.steps.push({ op: 'part', shape, name, line: lineOf() });
     return spec;
   };
