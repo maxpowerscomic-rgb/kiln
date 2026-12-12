@@ -83,30 +83,32 @@ async function build(file, { sheet = true } = {}) {
   await stage('states', async () => { const { stateModel } = await import('../src/buildgraph.js'), inc = (await import('../src/cache.js')).incrementalCache(); for (const [sn, s] of Object.entries(built.states || {})) if (s.options) { const values = { ...built.options.values, ...s.options }, out = path.join(stg.dir, `${name}.state-${sn}.glb`); await stateModel(file, values, out, async () => { const b2 = await buildAsset(file, { timeline: false, options: values }); await exportGLB(b2, out); }, inc); } });
   report.timings = stage.timings;
   { const inc = (await import('../src/cache.js')).incrementalCache(); if (flags.timings || inc) Object.defineProperty(report, 'timingLines', { value: [(await import('../src/buildgraph.js')).timingLine(stage.finish()), ...(inc ? [`  cache ${inc.summary()}${!built.runCache ? '  (run not cached: this build did not look the run up)' : built.runCache.state === 'uncacheable' ? `  (this asset's run is not cached: ${built.runCache.reason})` : ''}`] : [])], enumerable: false, configurable: true }); }
+  if (built.baked) { report.textureBake = (await import('../src/render.js')).bakeTextures.last; if (flags.timings) console.log(`texture bake: ${report.textureBake.ms} ms of the export time (${report.textureBake.resultReused ? 'finished textures reused' : report.textureBake.wearReused ? 'dirt and edge maps reused' : 'nothing reused'})`); }
   stage.finish();
   fs.writeFileSync(path.join(stg.dir, name + '.contract.json'), JSON.stringify(contract, null, 2));
   // only a build without errors replaces the good files in out/
-  // --strict: every measured defect counts as a failure, not only the gated ones
-  if (flags.strict) for (const d of report.defects || []) if (d.gate !== 'fail') report.errors.push(`strict: ${d.code} ${d.part || '-'}: ${d.evidence}`);
-  const ok = !report.errors.length, where = stg.settle(ok, (f) => f.startsWith(name + '.state-') && f.endsWith('.glb'));
-  report.glb = path.join(where, name + '.glb');
-  if (!ok) report.warnings.push(`this build FAILED: out/ still holds the last good files (if any); this attempt is in ${path.relative(ROOT, where)}/`);
-  fs.writeFileSync(path.join(OUT, name + '.report.json'), JSON.stringify(report, null, 2));
-  if (sheet) {
-    fs.rmSync(path.join(OUT, name + '.sheet.png'), { force: true });   // a failed render must never leave the last picture looking current
-    const { renderSheet } = await import('../src/render.js');
-    const rows = [{ label: name, glb, stats: report }];
-    if (built.meta.ref && fs.existsSync(built.meta.ref)) rows.push({ label: 'reference: ' + path.basename(built.meta.ref), glb: built.meta.ref });
+  if (flags.strict) strictErrors(report);
+  if (sheet) {       // the preview is part of the set: if it cannot be drawn, nothing in out/ is replaced
+    const { renderSheet, matchScore } = await import('../src/render.js'), hasRef = built.meta.ref && fs.existsSync(built.meta.ref), rows = [{ label: name, glb, stats: report }];
+    if (hasRef) rows.push({ label: 'reference: ' + path.basename(built.meta.ref), glb: built.meta.ref });
     if (flags.lods) rows.push(...lodRows(name, glb, report));
-    report.sheet = await stage('sheet', () => renderSheet(rows, path.join(OUT, name + '.sheet.png'), { views: flags.views?.split(","), cell: flags.cell ? +flags.cell : undefined }));
-    if (built.meta.ref && fs.existsSync(built.meta.ref)) {
-      const { matchScore } = await import('../src/render.js');
-      report.match = await matchScore(glb, built.meta.ref);
-    }
+    await stage('sheet', () => renderSheet(rows, path.join(stg.dir, name + '.sheet.png'), { views: flags.views?.split(","), cell: flags.cell ? +flags.cell : undefined }));
+    if (hasRef) report.match = await matchScore(glb, built.meta.ref);
     stage.finish();
-    fs.writeFileSync(path.join(OUT, name + '.report.json'), JSON.stringify(report, null, 2));
   }
+  promote(stg, report, name, (f) => f.startsWith(name + '.state-') && f.endsWith('.glb'));
   return report;
+}
+
+/** --strict: every measured defect counts as a failure, not only the gated ones. */
+function strictErrors(report) { for (const d of report.defects || []) if (d.gate !== 'fail') report.errors.push(`strict: ${d.code} ${d.part || '-'}: ${d.evidence}`); }
+/** The last step of a build: model, contract, report and sheet go to out/ together, or (with errors) to out/failed/. */
+function promote(stg, report, base, stale) {
+  const ok = !report.errors.length, to = ok ? OUT : path.join(OUT, 'failed');
+  report.glb = path.join(to, base + '.glb'); if (fs.existsSync(path.join(stg.dir, base + '.sheet.png'))) report.sheet = path.join(to, base + '.sheet.png');
+  if (!ok) report.warnings.push(`this build FAILED: out/ still holds the last good files (if any); this attempt is in ${path.relative(ROOT, to)}/`);
+  fs.writeFileSync(path.join(stg.dir, base + '.report.json'), JSON.stringify(report, null, 2));
+  stg.settle(ok, stale);
 }
 
 /** The contract's rig block for a plain build (--contract-rig): bones, clips and anchors as kiln build --rig would give them. */
@@ -129,7 +131,7 @@ async function buildRig(file, { sheet = true } = {}) {
   const { rigSpec, makeRig, checkRig, validateSkinnedGLB, rigContract, tree } = await import('../src/rig.js');
   const t0 = Date.now();
   const built = await buildAsset(file, { timeline: false, breakable: false });
-  const name = built.meta.name, glb = path.join(OUT, name + '.rig.glb'), spec = rigSpec(built);
+  const name = built.meta.name, stg = (await import('../src/promote.js')).staging(OUT, name + '.rig'), glb = path.join(stg.dir, name + '.rig.glb'), spec = rigSpec(built);
   if (spec && flags.skinning) spec.skinning = flags.skinning;   // --skinning=smooth|rigid for this build (src/skin.js)
   const rig = makeRig(built, spec || {}), rc = checkRig(built, rig);
   if (!spec) rc.warnings.unshift(`rig: ${name} declares no rig (meta.rig or assets/${name}.rig.json); bones come from its joints only`);
@@ -171,16 +173,12 @@ async function buildRig(file, { sheet = true } = {}) {
     const { orderContract } = await import('../src/contract.js'), final = orderContract(contract);
     const cg = (await import('../src/gates.js')).contractGate(final);   // the same contract gate as a plain build (contract.schema.json, default fail)
     report.errors.push(...cg.errors); report.defects.push(...cg.defects);
-    fs.writeFileSync(path.join(OUT, name + '.rig.contract.json'), JSON.stringify(final, null, 2));
+    fs.writeFileSync(path.join(stg.dir, name + '.rig.contract.json'), JSON.stringify(final, null, 2));
   }
   report.ms = Date.now() - t0;
-  fs.mkdirSync(OUT, { recursive: true });
-  fs.writeFileSync(path.join(OUT, name + '.rig.report.json'), JSON.stringify(report, null, 2));
-  if (sheet && !report.errors.length) {
-    const { renderSheet } = await import('../src/render.js');
-    report.sheet = await renderSheet([{ label: name + ' (rig)', glb, stats: report }], path.join(OUT, name + '.rig.sheet.png'), { views: flags.views?.split(','), cell: flags.cell ? +flags.cell : undefined });
-    fs.writeFileSync(path.join(OUT, name + '.rig.report.json'), JSON.stringify(report, null, 2));
-  }
+  if (flags.strict) { (await import('../src/gates.js')).gateReport(built, report, {}); strictErrors(report); }
+  if (sheet && !report.errors.length) await (await import('../src/render.js')).renderSheet([{ label: name + ' (rig)', glb, stats: report }], path.join(stg.dir, name + '.rig.sheet.png'), { views: flags.views?.split(','), cell: flags.cell ? +flags.cell : undefined });
+  promote(stg, report, name + '.rig');
   return report;
 }
 const id = (n) => n.replace(/[^a-zA-Z0-9]+(.)?/g, (_, c) => (c ? c.toUpperCase() : '')).replace(/^(\d)/, '_$1');

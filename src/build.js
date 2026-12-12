@@ -55,7 +55,7 @@ export function normStates(states) {
   return out;
 }
 export const optionsFile = (abs) => abs.replace(/\.kiln\.js$/, '.options.json');
-export async function buildAsset(file, { timeline = true, options = null, breakable = true, cache, locks = true, draft = false } = {}) {   // locks: false ignores assets/<id>.lock.json; draft: parts only, no wear, levels or pieces
+export async function buildAsset(file, { timeline = true, options = null, breakable = true, cache, locks = true, draft = false, textures = true } = {}) {   // locks: false ignores assets/<id>.lock.json; draft: parts only, no wear, levels or pieces
   const abs = path.resolve(file), T = { t0: performance.now() }, lap = (name) => { const n = performance.now(); T[name] = Math.round((T[name] || 0) + n - T.last); T.last = n; };    // stage timings (built.timings), always on
   T.last = T.t0;
   const k = await loadKit();
@@ -189,7 +189,7 @@ export async function buildAsset(file, { timeline = true, options = null, breaka
   // meta.simplify: N triangles (src/quality.js): level 0 brought down to about N with meshoptimizer; off unless asked.
   if (meta.simplify > 0) await (await import('./quality.js')).simplifyBuilt(built, meta.simplify);
   // Textures (docs/textures.md), off unless asked: meta.uv2 / unwrap: 'unique' adds a unique second UV set (src/uv2.js); meta.wear bakes occlusion and edge wear on it (src/wear.js).
-  if (meta.uv2 || meta.unwrap === 'unique' || meta.wear) { await (await import('./uv2.js')).applyUV2(built); if (meta.wear) built.wear = (await import('./wear.js')).bakeWear(built); lap('textures'); }
+  if (meta.uv2 || meta.unwrap === 'unique' || meta.wear) { await (await import('./uv2.js')).applyUV2(built); if (meta.wear && textures) built.wear = (await import('./wear.js')).bakeWear(built); lap('textures'); }
   // Lighter levels of detail, saved beside level 0 in the same GLB (see src/lod.js). meta.lods: [shares] | false.
   // Incremental mode (KILN_INCREMENTAL=1, or "incremental": true in kiln.config.json; `cache` overrides it) serves each part's levels and the fracture from a content-addressed cache; the default path is unchanged.
   const lodMod = await import('./lod.js');

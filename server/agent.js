@@ -25,6 +25,7 @@
  *  - the builder builds and looks at the render in one step
  *  - the last revision is judged side by side against the draft, not by a second noisy score
  */
+import { lastReport } from '../src/promote.js';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -585,7 +586,7 @@ async function run(job, spec, cfg) {
   const claudeBuilderRun = (prompt, key, model = cfg.builderModel) => { fs.rmSync(path.join(DIR.out, `.job-${job.jobId}.count`), { force: true }); return runClaudeWithAsks(job, { prompt, who: 'builder', model, effort: cfg.builderEffort && cfg.builderEffort !== 'auto' ? cfg.builderEffort : key === 'model' ? (job.candidate != null ? 'low' : 'high') : 'medium', tools: ['Read', 'Write', 'Edit', 'Bash'], env: envFor(key), key }); };
   const local = isLocal(cfg.builderModel) ? (await detectLocal()).find((m) => m.id === cfg.builderModel) : null;
   if (isLocal(cfg.builderModel) && !local) throw new Error('The local builder model is not available. Is its server running with the model loaded?');
-  const sheetBuild = async () => { const r = await kiln(['build', job.id, '--views=3/4,front,side,back', '--cell=300']); let report = null; try { report = JSON.parse(fs.readFileSync(path.join(DIR.out, job.id + '.report.json'), 'utf8')); } catch { /* failed */ } return { ...r, report }; };
+  const sheetBuild = async () => { const r = await kiln(['build', job.id, '--views=3/4,front,side,back', '--cell=300']); let report = null; try { report = lastReport(DIR.out, job.id); } catch { /* failed */ } return { ...r, report }; };
   // Assisted mode: a small Claude model looks at the render for a local model that cannot see.
   const describe = cfg.assisted && local && !local.vision ? async (sheet) => { job.handoffs.push('look'); return (await runClaude(job, { who: 'critic', key: 'look', model: cfg.lookModel, minutes: 3, tools: ['Read'], prompt: `Read ${path.relative(ROOT, sheet)} (a strip of labelled views of a 3D model). The request was: "${request(job).slice(0, 600)}". In 70 words or fewer, say what is wrong or missing compared with the request, most important first, naming parts. If it looks right, reply exactly: Looks right.` })).trim().slice(0, 600); } : null;
   const builder = async (prompt, key) => {

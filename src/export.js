@@ -2,6 +2,7 @@
  * Built parts -> GLB. One node per part, one material per finish (all sharing the
  * palette atlas), and one empty node per effect carrying its settings in `extras.kilnFx`.
  */
+import { spanWeights } from './hose.js';
 import { Document, NodeIO } from '@gltf-transform/core';
 import { KHRMaterialsClearcoat, KHRMaterialsIridescence, KHRMaterialsEmissiveStrength, KHRMaterialsTransmission, KHRMaterialsIOR, KHRMaterialsVolume } from '@gltf-transform/extensions';
 import { PNG } from 'pngjs';
@@ -211,11 +212,9 @@ function addSkinned(doc, buf, built, rig, root, acc, materialOf, clips = []) {
     const bone = rig.partBone[p.name], prim = addGeometry(doc, buf, p.geometry, materialOf(p)), n = p.geometry.attributes.position.count;
     let J = rig.bones.length > 255 ? new Uint16Array(n * 4) : new Uint8Array(n * 4), W = new Float32Array(n * 4);
     const sw = rig.weights?.get(p.name);                                   // smooth skinning (src/skin.js): up to four bones per vertex
-    if (p.span) {      // a hose or cable: one end rigid on the first bone, the other on the second, blended between
-      const [a, b] = p.span.map((x) => { if (!index.has(x)) throw new Error(`Part "${p.name}": span names no bone "${x}". Bones: ${[...index.keys()].join(', ')}`); return x; });
-      const A = at.get(a), d = at.get(b).map((v, k) => v - A[k]), P = p.geometry.attributes.position.array, t = Array.from({ length: n }, (_, i) => (P[i * 3] - A[0]) * d[0] + (P[i * 3 + 1] - A[1]) * d[1] + (P[i * 3 + 2] - A[2]) * d[2]);
-      let lo = Infinity, hi = -Infinity; for (const v of t) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
-      for (let i = 0; i < n; i++) { const w = Math.min(1, Math.max(0, ((t[i] - lo) / (hi - lo || 1) - 0.1) / 0.8)); J[i * 4] = index.get(a); J[i * 4 + 1] = index.get(b); W[i * 4] = 1 - w; W[i * 4 + 1] = w; if (w === 0) J[i * 4 + 1] = 0; if (w === 1) { J[i * 4] = index.get(b); J[i * 4 + 1] = 0; W[i * 4] = 1; W[i * 4 + 1] = 0; } }
+    if (p.span) {      // a hose or cable: each end rigid on its own bone, blended along its length (src/hose.js)
+      const { bones: [a, b], w } = spanWeights(p, at), ia = index.get(a), ib = index.get(b);
+      for (let i = 0; i < n; i++) { if (w[i] === 0 || w[i] === 1) { J[i * 4] = w[i] ? ib : ia; W[i * 4] = 1; } else { J[i * 4] = ia; J[i * 4 + 1] = ib; W[i * 4] = 1 - w[i]; W[i * 4 + 1] = 1 - W[i * 4]; } }
     } else if (sw) { J.set(sw.J); W = sw.W; } else for (let i = 0; i < n; i++) { J[i * 4] = index.get(bone); W[i * 4] = 1; }
     prim.setAttribute('JOINTS_0', acc(J, 'VEC4')).setAttribute('WEIGHTS_0', acc(W, 'VEC4'));
     // A part named like a bone (the head) keeps its name in extras.kilnPart; the node is "<part>_mesh" so clips find the bone.

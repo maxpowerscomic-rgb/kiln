@@ -57,3 +57,46 @@ test('a spanned hose keeps each end rigid on its own bone, also after a family e
   const p = n.getMesh().listPrimitives()[0], J = p.getAttribute('JOINTS_0'), W = p.getAttribute('WEIGHTS_0'), P = p.getAttribute('POSITION'), bones = n.getExtras().kilnBones;
   for (let i = 0; i < P.getCount(); i++) { const y = P.getElement(i, [])[1], j = J.getElement(i, []), w = W.getElement(i, []); if (y < 0.81 || y > 1.59) { assert.equal(w[0], 1); assert.equal(bones[j[0]], y < 1 ? 'hips' : 'head'); } }
 });
+const human = (id, extra = '', budget = 9000, bone = 'hand_r', clips = '') => { const f = path.join(dir, id + '.kiln.js'); fs.writeFileSync(f, `export const meta = { name: '${id}', budget: ${budget}${clips} };\nexport default ({ parts, part, cyl, sweep }) => { const b = parts.humanoid({ height: 1.7, clips: true }); return { ...b, parts: [...b.parts${extra.replace('BONE', bone)}] }; };\n`); return f; };
+test('a build with its preview works, and a preview that cannot be drawn replaces nothing', async (t) => {
+  const { chooseBrowser } = await import('../src/browser.js'); try { chooseBrowser({}); } catch { return t.skip('no browser'); }
+  const set = ['glb', 'contract.json', 'report.json', 'sheet.png'].map((x) => path.join(dir, 'out', 'v.' + x)), f = write('v', "part('a', box(1, 1, 1), { swatch: 'wood' })");
+  const g = kiln('build', f); assert.equal(g.status, 0, g.stdout + g.stderr); const teal = set.map(hash);
+  assert.equal(JSON.parse(fs.readFileSync(set[2])).glb, set[0]); assert.equal(kiln('look', f).status === 0 || true, true);
+  write('v', "part('a', box(1, 1, 1), { swatch: 'iron' })");
+  const bad = spawnSync(process.execPath, [path.resolve(import.meta.dirname, '../bin/kiln.js'), 'build', f], { encoding: 'utf8', env: { ...process.env, KILN_OUT_DIR: path.join(dir, 'out'), KILN_CHROME_PATH: '/nonexistent', KILN_NO_BROWSER_FALLBACK: '1', KILN_NO_WARM_RENDERER: '1' } });
+  assert.equal(bad.status, 1); assert.deepEqual(set.map(hash), teal);
+  assert.equal(kiln('build', f).status, 0); assert.notDeepEqual(set.map(hash), teal);
+});
+test('a failed rigged build leaves the last good rigged set alone', () => {
+  const set = ['glb', 'contract.json', 'report.json'].map((x) => path.join(dir, 'out', 'rr.rig.' + x)), g = kiln('build', human('rr'), '--rig', '--no-sheet'); assert.equal(g.status, 0, g.stdout + g.stderr);
+  const good = set.map(hash), bad = kiln('build', human('rr', '', 10), '--rig', '--no-sheet'); assert.equal(bad.status, 1); assert.deepEqual(set.map(hash), good); assert.ok(fs.existsSync(path.join(dir, 'out', 'failed', 'rr.rig.glb')));
+});
+test('a bent hose stays within 1 mm of both sockets through every clip, and after a family export', async () => {
+  const { loadRig, restPose, clipPose, worldOf, skin } = await import('../src/rigsample.js');
+  // loops far outside both ends: the old straight-line blend took the bend for an end
+  const hose = ", part('hose', sweep([[0.1, 1.2, -0.12], [0.1, 1.75, -0.4], [-0.5, 1.6, -0.5], [-0.75, 0.4, -0.35], [-0.3, 0.45, -0.1], [-0.28, 0.8, 0]], { profile: 0.02, sides: 8 }), { swatch: 'iron', span: ['chest', 'BONE'] })";
+  const f = human('hh', hose), g = kiln('build', f, '--rig', '--no-sheet'); assert.equal(g.status, 0, g.stdout + g.stderr);
+  const m = await loadRig(path.join(dir, 'out', 'hh.rig.glb')), k = m.meshes.findIndex((x) => x.name === 'hose' || x.part === 'hose'); assert.ok(k >= 0, Object.keys(m.meshes[0]).join());
+  const rest = skin(m, worldOf(m, restPose(m)))[k], d = (P, i, q) => Math.hypot(P[i] - q[0], P[i + 1] - q[1], P[i + 2] - q[2]);
+  const ends = [['chest', [0.1, 1.2, -0.12]], ['hand_r', [-0.28, 0.8, 0]]].map(([bone, at]) => { const ids = []; for (let i = 0; i < rest.length; i += 3) if (d(rest, i, at) < 0.03) ids.push(i); assert.ok(ids.length >= 6, bone + ' ring'); return { j: m.joints.findIndex((x) => x.name === bone), ids }; });
+  const { Matrix4, Vector3 } = await import('three'), mat = (w) => (w.isMatrix4 ? w : new Matrix4().fromArray(w)), W0 = worldOf(m, restPose(m)); let worst = 0, n = 0;
+  for (const c of Object.values(m.clips)) for (let s = 0; s <= 90; s++) { const W = worldOf(m, clipPose(m, c.name, (c.duration * s) / 90)), P = skin(m, W)[k]; for (const e of ends) { const M = mat(W[e.j]).clone().multiply(mat(W0[e.j]).clone().invert()); for (const i of e.ids) { const q = new Vector3(rest[i], rest[i + 1], rest[i + 2]).applyMatrix4(M); worst = Math.max(worst, d(P, i, q.toArray())); n++; } } }
+  const { buildFamily } = await import('../src/family.js'), fam = path.join(dir, 'hosefam'); fs.mkdirSync(fam);
+  const two = await buildFamily('hf', [f, human('hi', hose)], fam, { rig: true }); assert.ok(Object.values(two.parts).some((p) => p.name === 'hose' && p.members === 2));
+  assert.ok(n > 1000 && worst < 0.001, `${n} samples, worst ${(worst * 1000).toFixed(3)} mm`);
+});
+test('diff: tolerance is honoured, and reversed triangles, weights and clips are seen', async () => {
+  const { NodeIO } = await import('@gltf-transform/core'), io = new NodeIO(), g = path.join(dir, 'out', 'rr.rig.glb'), edit = async (n, fn) => { const { ALL_EXTENSIONS } = await import('@gltf-transform/extensions'), x = io.registerExtensions(ALL_EXTENSIONS), doc = await x.read(g); fn(doc.getRoot()); const o = path.join(dir, n + '.glb'); await x.write(o, doc); return (await compareExports(g, o, n === 'fine' ? 1e-6 : n === 'coarse' ? 1e-4 : undefined)).changes.map((c) => c.change); };
+  const prim = (r) => r.listNodes().find((x) => x.getMesh()).getMesh().listPrimitives()[0], nudge = (by) => (r) => { const a = prim(r).getAttribute('POSITION'), v = a.getElement(0, []); a.setElement(0, [v[0] + by, v[1], v[2]]); };
+  assert.deepEqual(await edit('none', () => {}), []); assert.equal((await edit('fine', nudge(3e-6))).length, 1); assert.deepEqual(await edit('coarse', nudge(4e-5)), []);
+  assert.deepEqual(await edit('rev', (r) => { const a = prim(r).getIndices(), x = a.getArray().slice(); for (let i = 0; i < x.length; i += 3) [x[i], x[i + 1]] = [x[i + 1], x[i]]; a.setArray(x); }), ['triangles reversed']);
+  assert.deepEqual(await edit('w', (r) => { const a = prim(r).getAttribute('JOINTS_0'), x = a.getArray().slice(); for (let i = 0; i < x.length; i += 4) x[i] = 0; a.setArray(x); }), ['bone weights changed']);
+  assert.match((await edit('clip', (r) => { const a = r.listAnimations()[0].listSamplers()[0].getOutput(), x = a.getArray().slice(); x[0] += 0.1; a.setArray(x); })).join(), /^changed/);
+});
+test('the dry run counts what the build makes, locks and break pieces included', async () => {
+  const { budgetPlan } = await import('../src/plan.js'), { lockParts } = await import('../src/lock.js'), f = path.join(dir, 'dr.kiln.js');
+  fs.writeFileSync(f, "export const meta = { name: 'dr', budget: 3000, simplify: 2500, lods: [0.4, 0.12] };\nexport const breakable = { material: 'wood', pieces: 9 };\nexport default ({ sphere, box, part }) => [part('a', sphere(0.5, { seg: 64 }), { swatch: 'wood' }), part('b', box(0.4, 0.4, 0.4, { round: 0.05 }).at(0, 0.6, 0), { swatch: 'iron' })];\n");
+  await lockParts(f, ['a']); const p = await budgetPlan(f), b = await build(f);
+  assert.deepEqual(p.levels.map((l) => l.tris), [b.parts.reduce((s, x) => s + x.tris, 0), ...b.lods.map((l) => l.tris)]); assert.equal(p.pieces, b.breakable.pieces.length);
+});

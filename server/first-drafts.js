@@ -10,6 +10,7 @@
  * server/agent.js passes its unchanged prompts through firstDraftExtras() and briefExtras(); with every part off they
  * return the same string, byte for byte (test/prompt-freeze.test.js, test/first-drafts.test.js). See docs/first-drafts.md.
  */
+import { lastReport } from '../src/promote.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { retrieve, formatExemplar, loadIndex, loadProjects, classify, INDEX_FILE } from '../src/exemplars.js';
@@ -191,9 +192,9 @@ export function firstDraftSpec(spec = {}) {
 export function candidatesFor(job, cfg, { dir, review = null, margin = 1 } = {}) {
   const on = job.firstDraftOn || partsOn(job, cfg);
   if (!on.candidates || job.kind !== 'create') return null;
-  const src = path.join(dir.assets, job.id + '.kiln.js'), rep = path.join(dir.out, job.id + '.report.json');
+  const src = path.join(dir.assets, job.id + '.kiln.js');
   return candidatePlan(on.candidates, {
-    readReport: () => { try { return JSON.parse(fs.readFileSync(rep, 'utf8')); } catch { return null; } },
+    readReport: () => { try { return lastReport(dir.out, job.id); } catch { return null; } },
     readSource: () => { try { return fs.readFileSync(src, 'utf8'); } catch { return ''; } },
     writeSource: (t) => fs.writeFileSync(src, t),
     review,

@@ -60,6 +60,7 @@ export async function renderSheet(rows, outFile, { views, cell = 260 } = {}) {
 
 /** Draw a model's textures (see src/render/bake.js). Cached by content, so an unchanged model is not drawn twice. */
 export async function bakeTextures(job, data) {
+  const t0 = performance.now(); bakeTextures.last = { wearReused: false, resultReused: true };
   const dir = path.join(CACHE, '.bake'), key = crypto.createHash('sha1').update(JSON.stringify(job)).update(Buffer.from(data.buffer)).update(fs.readFileSync(path.join(ROOT, 'src/render/bake.js'))).digest('hex').slice(0, 16);
   const file = (n) => path.join(dir, `${key}.${n}.jpg`), names = ['color', 'normal', 'orm'];
   fs.mkdirSync(dir, { recursive: true });
@@ -69,13 +70,14 @@ export async function bakeTextures(job, data) {
     const wdir = path.join(CACHE, '.wear'), wkey = crypto.createHash('sha1').update(JSON.stringify([1, job.size, job.edge || 0, job.verts, job.parts.map((x) => [x.start, x.count])])).update(Buffer.from(data.buffer)).update(fs.readFileSync(path.join(ROOT, 'src/render/bake.js'))).digest('hex').slice(0, 16);
     const wfile = path.join(wdir, wkey + '.surf'), use = process.env.KILN_WEAR_CACHE !== '0' && !job.testRun, have = use && fs.existsSync(wfile);
     const p = await getPage(), r = await p.evaluate((j) => window.kilnBake(j), { ...job, bin: (await fsBase()) + bin, ...(have ? { wearBin: (await fsBase()) + wfile } : use && { keepWear: true }) });
-    bakeTextures.last = { wearReused: r.reused };
+    bakeTextures.last = { wearReused: r.reused, resultReused: false };
     if (r.wear) { try { fs.mkdirSync(wdir, { recursive: true }); fs.writeFileSync(wfile + '.tmp', Buffer.from(r.wear, 'base64')); fs.renameSync(wfile + '.tmp', wfile); const old = fs.readdirSync(wdir).filter((f) => f.endsWith('.surf')).map((f) => [f, fs.statSync(path.join(wdir, f)).mtimeMs]).sort((a, b) => b[1] - a[1]).slice(12); for (const [f] of old) fs.rmSync(path.join(wdir, f), { force: true }); } catch { /* no cache */ } }
     for (const n of names) fs.writeFileSync(file(n), Buffer.from(r[n].split(',')[1], 'base64'));
     fs.rmSync(bin, { force: true });
     // keep the newest 60 sets
     const old = fs.readdirSync(dir).map((f) => [f, fs.statSync(path.join(dir, f)).mtimeMs]).sort((a, b) => b[1] - a[1]).slice(180); for (const [f] of old) fs.rmSync(path.join(dir, f), { force: true });
   }
+  bakeTextures.last.ms = Math.round(performance.now() - t0);
   return Object.fromEntries(names.map((n) => [n, fs.readFileSync(file(n))]));
 }
 

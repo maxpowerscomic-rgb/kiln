@@ -343,12 +343,13 @@ For a crew or any set that shares a type or style: build the common parts from o
 - `build <id> --contract-rig` adds the rig block to the plain model's contract. `--timings` prints stage times, `--graph` the dependency graph, and `KILN_INCREMENTAL=1` before a build reuses unchanged work.
 - Rigged characters: `build <id> --rig --skinning=smooth` bends one-piece skins smoothly (or `skinning: 'smooth'` in the rig); `--borrow` adds clips from a local KayKit pack if the user has one. Look with `motion <id> [clip] --quick`, `motion <id> --pose=...`, `--compare`. Details: `docs/characters.md`.
 
-## Safe output, budget plan, hoses
+## Safe output, dry run, hoses, diff
 
-- A build with errors never replaces the last good model: it goes to `out/failed/` (rigged `--rig` builds are not yet protected this way). Flipped or inside-out geometry, simplifying that sets parts adrift, and assets under 1 mm across are errors. `build <id> --strict` makes every measured defect an error.
-- `plan <id>`: before building, the fewest triangles each level can reach, any shortfall, and a rough break-piece count. An estimate, not a promise.
-- Hose or cable: `part('hose', shape, { span: ['chest', 'hand_r'] })` pins the end nearest the first bone to it and the other end to the second, blended between (`--rig` only). Give it enough segments along its length. It stretches straight; it does not sag or collide.
-- `diff old.glb new.glb [--tolerance=mm]` (default 0.01) sees inside merged meshes and reports changed normals. It does not compare skin weights or clips.
+- Model, contract, report and sheet are replaced together, plain and `--rig` alike, and only when every step passed, the preview included. Otherwise out/ keeps the last good set, and a build with errors goes to `out/failed/`. Flipped or inside-out geometry, simplifying that sets parts adrift, and assets under 1 mm across are errors. `--strict` makes every measured defect an error. With `--no-sheet` an older sheet stays: run `look`.
+- `plan <id>`: a dry run with the real simplifier, locks and fracture. Exact triangles per level, dropped or adrift parts, break pieces, and errors the build would give. Writes nothing and bakes nothing; costs the geometry part of a build.
+- Hose or cable (`--rig` only): `part('hose', sweep(path, { profile: 0.02 }), { span: ['chest', 'hand_r'] })`. Each end ring stays rigid on its bone and the middle blends along the hose, so bends are safe. For exact ends use `span: [{ bone: 'chest', at: [x, y, z] }, { bone: 'hand_r', at: [...] }]`. The hose must be one connected piece, longer than it is thick, with rings along its length. It stretches: no sag, no collision. `--skinning=smooth` does not change it.
+- `diff old.glb new.glb [--tolerance=mm]` (default 0.01) compares parts inside merged meshes: position, shape, triangle direction, normals, bone weights, and clips. Differences within the tolerance are ignored. Colour, texture and contract data are not compared.
+- `build <id> --timings` shows how much of the export was texture baking and what was reused.
 
 ## What to expect: limits of each feature
 
@@ -372,7 +373,7 @@ Read a feature's row before you use it or promise it to the user. **Money:** eve
 | `patch` test bake | A region smaller than a part; neighbours' shading. | The whole-asset time estimate is far off (it scales by triangles). | A few seconds; needs Chrome for `surf`. |
 | `meta.wear` / `uv2` | Colour change: it darkens and lifts edges. | The game lights with no ambient or environment light: occlusion barely shows. Cut-out cards. | 4 to 10 s and 0.5 to 1.4 MB per asset. |
 | Surface bake and repaints | Repaint reuse keeps only dirt and edge maps; colour, normals, roughness redraw. | Shape, layout or size changed (full bake again). No Chrome or GPU. | Seconds to tens of seconds; kept maps up to 33 MB each, 12 kept in `out/.wear`. |
-| `diff` | Colour, textures, materials, clips, contract data. | Parts were renamed (shows removed plus added). Old GLB not saved first. | Seconds. |
+| `diff` | Colour, textures, materials, contract data. | Parts were renamed (shows removed plus added). Old GLB not saved first. | Seconds. |
 | Families | Contract files do not carry the hashes; cannot ship one member without the shared bundle. | Saves nothing or ADDS bytes: small sets, baked surfaces, differently built rigged bodies. Borrowed clips are refused. Break piece counts can differ from a normal export. Loader tested in three.js only, not a shipped game. | Builds every member again; extra files in `out/family`. |
 | Versions, `restore` | Locks and the app's notes. | Restoring removes later tweak or option files that version did not have. | Disk per version. |
 | Contract and `engine-check` | Looks; exact collision; Unity and Unreal. | A clean check means it loads as promised, not that it looks good. Godot must be installed for Godot. | About 5 s or more. |

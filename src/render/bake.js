@@ -142,6 +142,7 @@ export async function bake(renderer, job) {
   // ---- 1. openness and edges, from many directions. They depend on shape only, so a repaint passes them back in (job.wearBin).
   const L = Math.min(S, 2048); let aoRT = null, kept = null, wear = null;
   if (job.wearBin) { const got = await fetch(job.wearBin), px = got.ok ? new Uint16Array(await got.arrayBuffer()) : null; if (px?.length === L * L * 4) { kept = new THREE.DataTexture(px, L, L, THREE.RGBAFormat, THREE.HalfFloatType); kept.minFilter = kept.magFilter = THREE.NearestFilter; kept.needsUpdate = true; } }
+  const reused = !!kept;
   if (!kept) {
   const D = S >= 2048 ? 3072 : 2048, depthRT = new THREE.WebGLRenderTarget(D, D, { type: THREE.FloatType, format: THREE.RedFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
   const depthMat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, side: THREE.DoubleSide, uniforms: { uO: { value: new THREE.Vector3() }, uD: { value: new THREE.Vector3() } }, vertexShader: 'uniform vec3 uO,uD; out float d; void main(){ d=dot(position-uO,uD); gl_Position=projectionMatrix*viewMatrix*vec4(position,1.0); }', fragmentShader: 'precision highp float; in float d; out vec4 o; void main(){ o=vec4(d,0.0,0.0,1.0); }' });
@@ -170,7 +171,7 @@ export async function bake(renderer, job) {
   quad.material = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, uniforms: { t: { value: acc.texture } }, vertexShader: FULL, fragmentShader: `precision highp float; in vec2 vUv; out vec4 o; uniform sampler2D t; void main(){ vec4 a=texelFetch(t,ivec2(gl_FragCoord.xy),0); o=vec4(a.b>0.0?a.r/a.b:1.0,a.a>0.0?clamp(a.g/a.a*2.6-0.12,0.0,1.0):0.0,0.0,a.b>0.0?1.0:0.0); }` });
   renderer.setRenderTarget(aoRT); renderer.clear(); renderer.render(quad, blank); acc.dispose(); depthRT.dispose();
   { let b = aoRT.clone(); quad.material = GROW; for (let k = 0; k < 4; k++) { GROW.uniforms.t.value = aoRT.texture; renderer.setRenderTarget(b); renderer.clear(); renderer.render(quad, blank); [aoRT, b] = [b, aoRT]; } b.dispose(); }
-  if (job.keepWear) { const px = new Uint16Array(L * L * 4); renderer.readRenderTargetPixels(aoRT, 0, 0, L, L, px); const b = new Uint8Array(px.buffer); let t = ''; for (let i = 0; i < b.length; i += 32768) t += String.fromCharCode.apply(null, b.subarray(i, i + 32768)); wear = btoa(t); }
+  if (job.keepWear !== false) { const px = new Uint16Array(L * L * 4); renderer.readRenderTargetPixels(aoRT, 0, 0, L, L, px); const b = new Uint8Array(px.buffer); let t = ''; for (let i = 0; i < b.length; i += 32768) t += String.fromCharCode.apply(null, b.subarray(i, i + 32768)); if (px.some((v) => v)) { if (job.keepWear) wear = btoa(t); kept = new THREE.DataTexture(px, L, L, THREE.RGBAFormat, THREE.HalfFloatType); kept.minFilter = kept.magFilter = THREE.NearestFilter; kept.needsUpdate = true; } }       // drawn from the saved values even the first time, so a reused map cannot differ from a fresh one
   }
 
   // ---- 2. the surfaces
@@ -200,6 +201,6 @@ export async function bake(renderer, job) {
   for (const t of [A, B, out, aoRT, kept]) t?.dispose(); tex.flat().forEach((t) => t.dispose());
   renderer.setRenderTarget(prev.target); renderer.autoClear = prev.auto; renderer.toneMapping = prev.tm; renderer.shadowMap.enabled = prev.sh;
   console.log('bake: ' + Math.round(performance.now() - t0) + ' ms');
-  if (wear) res.wear = wear; res.reused = !!kept;
+  if (wear) res.wear = wear; res.reused = reused;
   return res;
 }

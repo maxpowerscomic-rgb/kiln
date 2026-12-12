@@ -139,7 +139,7 @@ async function renderAssetSheet(report, { views, cell, score }) {
   const rows = [{ label: report.name, glb, stats: report }];
   const { ref, warning } = referenceOf(report);
   if (ref) rows.push({ label: 'reference: ' + path.basename(ref), glb: ref });
-  const sheetFile = contained(path.join(OUT, assetName(report.name) + (report.rig ? '.rig.sheet.png' : '.sheet.png')));   // report.name comes from the asset's meta
+  const sheetFile = contained(path.join(/[\\/]failed$/.test(path.dirname(glb)) ? path.dirname(glb) : OUT, assetName(report.name) + (report.rig ? '.rig.sheet.png' : '.sheet.png')));   // report.name comes from the asset's meta
   report.sheet = await withRenderer((r) => r.renderSheet(rows, sheetFile, { views, cell }));
   if (ref && score) report.match = await withRenderer((r) => r.matchScore(glb, ref));
   return { sheet: report.sheet, warning };

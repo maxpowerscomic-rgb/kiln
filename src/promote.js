@@ -20,3 +20,9 @@ export function staging(out, name) {
   process.once('exit', discard);       // a crash mid-build leaves no half-written files behind
   return { dir, settle, discard };
 }
+
+/** The report of the newest attempt, good or failed: what a job that just ran a build must read. null when there is none. */
+export function lastReport(out, name) {
+  const seen = [path.join(out, name + '.report.json'), path.join(out, 'failed', name + '.report.json')].filter((f) => fs.existsSync(f)).sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs);
+  return seen.length ? JSON.parse(fs.readFileSync(seen[0], 'utf8')) : null;
+}
