@@ -345,32 +345,38 @@ For a crew or any set that shares a type or style: build the common parts from o
 
 ## What to expect: limits of each feature
 
-Read the line for a feature before you use it or promise it to the user.
+Read a feature's row before you use it or promise it to the user. **Money:** every `kiln` command in this sheet runs on the user's machine for free, except `ask` and the paid `bench` tiers. Prompt jobs in the app (create, edit, review) run Claude on the user's plan or API: about $1.30 and 9 minutes to create, $2.20 to edit (one cost $12), $0.16 to $0.35 per review, at API prices on the author's assets. Times below are from one Mac; treat them as rough. Nothing here has been tried on Linux or Windows.
 
-| Feature | Limits |
-|---|---|
-| Building | Sheets and baked textures need Chrome. Developed on macOS; Linux and Windows are not tried. A passing build does not mean it looks right: read the sheet. |
-| Shapes and `detail` | Built from solids: no free-form sculpting. Voxel parts cannot be cut for breaking. Cut-out cards and scattered copies behave differently from solid parts (see locks, breaking). |
-| Checks (`defect` lines) | Measure geometry and data, not looks or taste. Pairwise checks are skipped above 20,000 triangles (listed as `checks skipped`). `facing` is only checked where parts are named left/right. A clean report is not a quality review. |
-| Match score | Compares outlines and triangle count with a reference, not colour or detail. |
-| Rig | Rigid by default: one bone per part, joints show seams. `--rig` files have no detail levels, break pieces or `open:` joint clips. Bones for your own characters are only as good as the joints and positions you declare. |
-| Smooth skinning | Cannot keep volume at bends past 45 degrees; thin limbs pinch. Check with `motion --pose`. |
-| Clips and `motion` | Checks cover foot sliding, clipping and loops, not whether it looks alive. Stills and numbers cannot judge timing: tell the user to watch it. Borrowed clips need a local KayKit pack and often suit unusual proportions badly (no knee or elbow to bend, big feet sink). |
-| Breaking | Pieces come from each part's own solid; parts that cannot be turned into a solid stay whole. Changing the part changes its pieces. Built-in physics only lands pieces on the ground; pass Rapier for collisions. |
-| Detail levels | Simplified by computer: small parts are dropped and outlines shift. Look with `--lods`. Rig exports have none. |
-| Locks | Cards, scattered copies, bent parts with their own grain and `paint` with `where:` cannot be locked. Baked assets may re-lay the shared texture. Shading from neighbours still follows the neighbours. The replay shows the code's shapes, not the locked ones. Restoring a version does not remove locks. |
-| Wear preview | Approximate: edges look wider, no grain, scratches or shine, cards not drawn. |
-| `patch` test bake | A whole part, not a region. Neighbouring parts' shading is missing. The estimate comes from triangle share and can be far off. |
-| Repaint reuse | Only dirt and edge maps are kept, and only if shape, layout and texture size are unchanged. Colour, normals and roughness are still redrawn. |
-| Painted wear (`meta.wear`) | Occlusion shows mainly in ambient and environment light. Adds seconds and about 0.5 to 1.4 MB per asset. |
-| `diff` | Compares geometry and position, not colour, texture, materials, clips or contract data. |
-| Families | Saves nothing when little is identical: small sets, assets with baked surfaces (each has its own texture), rigged bodies whose bones sit in different places (two different body builds share nothing). Small sets can ship MORE bytes than separately. Borrowed clips are refused. Break piece counts can differ from a member's normal export. Members can only be rebuilt together. The loader is tested in three.js only, not in a shipped game. Hashes are in the manifest and GLBs, not in each contract. |
-| Contract and `engine-check` | Collision is a simple proxy, not the mesh. Lists no switch distances for detail levels. Checks three.js (and Godot if installed); Unity and Unreal are not supported. It proves the promises load, not that the model looks good. |
-| Surfaces and decals | Stylised, not photographic. Wear is not baked onto a model from them. |
-| Kits and scenes | Only check the rules the kit file states; scenes merge by connectors, with no physics or lighting. |
-| Exemplars, lessons, defects, evidence, bench | Built from local history; on a fresh copy they are nearly empty. They guide, they do not prove quality. Paid bench tiers and `ask` cost money. |
-| Performance cache (`KILN_INCREMENTAL`) | Any code change empties it. Assets that are not deterministic are not cached. |
-| Licence | Kiln is Apache 2.0. Borrowed packs and reference models keep their own licences. |
+| Feature | Does not cover | Fails or misleads when | Costs |
+|---|---|---|---|
+| Build | Judging looks. | No Chrome, and the build needs a sheet or baked textures. Errors (over budget, two parts with one name, bad option) fail it. It can pass and still look wrong. | About 2 s for a small asset, 10 to 30 s for a complex or baked one. |
+| Contact sheet, `look`, `compare` | Animation, sound, in-game lighting. | Detail is too small to see at the cell size. `look` shows the LAST build, not your latest code. | Seconds; reading the image uses your context. |
+| Shapes and `detail` | Free-form sculpting; photo-real likeness. | A boolean leaves nothing or loose slivers; thin or coplanar faces flicker. | Triangles and time rise with `seg`, `refine` and copies. |
+| Measured checks (`defect` lines) | Looks, style, taste. | Pairwise checks are skipped above 20,000 triangles (says `checks skipped`); `facing` is only checked with left/right part names. A clean report is not a review. | Milliseconds. |
+| Match score, `profile`, `inspect` | Colour, detail, materials. | The outline matches but the model does not look like the reference. | Seconds. |
+| Options, states, joints, anchors | Game logic: your game moves and switches them. | An option or anchor name is changed: games using it break (the build warns about names gone since the last contract). | A state that changes shape is one extra GLB each. |
+| Rig (rigid) | Smooth bending, fingers, faces. `--rig` files have no detail levels, break pieces or `open:` joint clips. | Joints or positions you declare are wrong: limbs turn about the wrong point. Parts gap or overlap at bends. | One extra build and file. |
+| Smooth skinning | Volume kept at sharp bends. | Bends past 45 degrees pinch; thin limbs collapse. | Extra build time for checks. |
+| Clips and `motion` | Whether movement feels good. | Unusual proportions; borrowed clips on bodies without knees or elbows (feet sink, arms stick out). Stills hide bad timing. Borrowing needs a local KayKit pack. | Seconds per clip sheet. |
+| Breakable | Real physics without Rapier; fracture by impact shape. | A part cannot be made solid (stays whole, with a warning); voxel parts are never cut. Changing a part changes its pieces. | More triangles and a bigger GLB; extra build seconds. |
+| Detail levels | Hand-made low models; rig exports; switch distances. | Small parts vanish, outlines shift, budgets per level are missed. Look with `--lods`. | A bigger GLB (each level is stored). |
+| Locks | Cards, scattered copies, some bent parts, `paint` with `where:`; neighbours' shading; the replay; texture layout on baked assets. | Locked parts exceed a level's budget (build fails, says how many triangles). A level is added after locking (not pinned). A version is restored (locks still apply). A damaged lock file stops the build. | `lock` builds twice; a `.lock.json` holding mesh data to commit. |
+| Wear preview | Grain, scratches, shine, metal, cards. | Fine edges look wider than the final. | About 2 s; no bake. |
+| `patch` test bake | A region smaller than a part; neighbours' shading. | The whole-asset time estimate is far off (it scales by triangles). | A few seconds; needs Chrome for `surf`. |
+| `meta.wear` / `uv2` | Colour change: it darkens and lifts edges. | The game lights with no ambient or environment light: occlusion barely shows. Cut-out cards. | 4 to 10 s and 0.5 to 1.4 MB per asset. |
+| Surface bake and repaints | Repaint reuse keeps only dirt and edge maps; colour, normals, roughness redraw. | Shape, layout or size changed (full bake again). No Chrome or GPU. | Seconds to tens of seconds; kept maps up to 33 MB each, 12 kept in `out/.wear`. |
+| `diff` | Colour, textures, materials, clips, contract data. | Parts were renamed (shows removed plus added). Old GLB not saved first. | Seconds. |
+| Families | Contract files do not carry the hashes; cannot ship one member without the shared bundle. | Saves nothing or ADDS bytes: small sets, baked surfaces, differently built rigged bodies. Borrowed clips are refused. Break piece counts can differ from a normal export. Loader tested in three.js only, not a shipped game. | Builds every member again; extra files in `out/family`. |
+| Versions, `restore` | Locks and the app's notes. | Restoring removes later tweak or option files that version did not have. | Disk per version. |
+| Contract and `engine-check` | Looks; exact collision; Unity and Unreal. | A clean check means it loads as promised, not that it looks good. Godot must be installed for Godot. | About 5 s or more. |
+| Surfaces and decals | Photo-real textures; baking wear onto a model from them. | Seams or repeats are visible from far off: check the sheet. | Seconds per set. |
+| Kits and scenes | Physics, lighting, gameplay. | A member breaks a kit rule that the kit file does not state (nothing notices). | Builds each member. |
+| Exemplars, lessons, defects, evidence | Proof of quality. | On a fresh copy they are nearly empty. Lessons stay unused until the user approves them. | Free locally. |
+| `bench` | Human judgement. | Reviewer scores swing by several points on the same model. | Free tier: minutes. Full paid run: about $30 to $60. |
+| `ask` | Writing the code for you. | The reviewer cannot see more than the last build. | A paid model call: only when the user said so. |
+| `KILN_INCREMENTAL` | Assets that are not deterministic; cut-out cards. | Any Kiln code change empties it. | Up to 200 MB of disk. |
+| `export`, `placeholder` | Wiring the model into your game's code. | Old files in the game folder keep the same names and are replaced. | Seconds. |
+| Licence | Borrowed packs, reference models and pictures keep their own licences. | You assume Kiln's Apache 2.0 licence settles who owns what you make with it. | Free. |
 
 ## Every command
 
