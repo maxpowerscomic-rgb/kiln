@@ -154,7 +154,7 @@ test('licence: no licence is chosen or implied; third-party rows only when the b
   const { built } = await fromSource(`export const meta = { name: 'lic_unit', budget: 1000, placeholder: true };\nexport default ({ box, part }) => [part('a', box(1, 1, 1))];`);
   const c = makeContract(built, check(built), { thirdParty: ['kaykit-adventurers-1.0', 'not-a-row'] });
   assert.deepEqual([c.licence.output, c.licence.thirdParty], [LICENCE_OUTPUT, ['kaykit-adventurers-1.0']]);
-  assert.equal(LICENCE_OUTPUT, 'no licence chosen yet (see LICENSE.md)');
+  assert.equal(LICENCE_OUTPUT, 'none set for this asset (Kiln\'s own Apache-2.0 licence does not decide it; see LICENSE)');
   assert.deepEqual(makeContract(built, check(built)).licence.thirdParty, []);
 });
 

@@ -28,7 +28,7 @@ export const V1_KEYS = ['kiln', 'name', 'placeholder', 'style', 'conventions', '
 export const V2_KEYS = ['contractVersion', 'asset', 'lods', 'materials', 'collision', 'ground', 'surfaces', 'decals', 'merged', 'simplified', 'textures', 'provenance', 'licence'];
 /** Fields version 2 adds inside version 1 entries (additive: the entry keeps every field it had). */
 export const V2_NESTED = { effects: ['size', 'color', 'rate', 'intensity', 'random', 'count'], states: ['transitions'], anchors: ['attach'], breakable: ['nodes', 'pieceList'] };
-export const LICENCE_OUTPUT = 'no licence chosen yet (see LICENSE.md)';
+export const LICENCE_OUTPUT = 'none set for this asset (Kiln\'s own Apache-2.0 licence does not decide it; see LICENSE)';
 
 const r = (v) => +(+v).toFixed(4);
 const sha = (x) => crypto.createHash('sha256').update(x).digest('hex');

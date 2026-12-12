@@ -44,7 +44,7 @@ Related documents:
 - `CHEATSHEET.md`: the compact modelling reference the agents are given.
 - `ROADMAP.md`: how Kiln compares with Blender and what comes next.
 - `docs/security.md`: what building an asset can do, what the MCP server lets a caller name, and why there is no hosted build API.
-- `LICENSE.md`: no licence granted yet, all rights reserved.
+- `LICENSE` and `NOTICE`: Apache License 2.0, Copyright 2026 Shavon White.
 - `SURFACES.md`: texture sets and decal sheets made from code: the recipe format, the review and how a game uses them.
 - `docs/evidence.md`: the review evidence store (`jobs/reviews.jsonl`): every review kept, its fields, the privacy rules, and how to list, export or delete it. Nothing is uploaded.
 - `docs/contract.md`: the asset contract (`out/<id>.contract.json`, version 2, `contract.schema.json`): every field, how to tell version 1 from 2 (nothing to change), collision, provenance and licence.

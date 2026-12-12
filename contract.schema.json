@@ -1445,7 +1445,7 @@
    "type": "object",
    "properties": {
     "output": {
-     "const": "no licence chosen yet (see LICENSE.md)"
+     "const": "none set for this asset (Kiln's own Apache-2.0 licence does not decide it; see LICENSE)"
     },
     "thirdParty": {
      "type": "array",

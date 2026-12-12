@@ -343,6 +343,35 @@ For a crew or any set that shares a type or style: build the common parts from o
 - `build <id> --contract-rig` adds the rig block to the plain model's contract. `--timings` prints stage times, `--graph` the dependency graph, and `KILN_INCREMENTAL=1` before a build reuses unchanged work.
 - Rigged characters: `build <id> --rig --skinning=smooth` bends one-piece skins smoothly (or `skinning: 'smooth'` in the rig); `--borrow` adds clips from a local KayKit pack if the user has one. Look with `motion <id> [clip] --quick`, `motion <id> --pose=...`, `--compare`. Details: `docs/characters.md`.
 
+## What to expect: limits of each feature
+
+Read the line for a feature before you use it or promise it to the user.
+
+| Feature | Limits |
+|---|---|
+| Building | Sheets and baked textures need Chrome. Developed on macOS; Linux and Windows are not tried. A passing build does not mean it looks right: read the sheet. |
+| Shapes and `detail` | Built from solids: no free-form sculpting. Voxel parts cannot be cut for breaking. Cut-out cards and scattered copies behave differently from solid parts (see locks, breaking). |
+| Checks (`defect` lines) | Measure geometry and data, not looks or taste. Pairwise checks are skipped above 20,000 triangles (listed as `checks skipped`). `facing` is only checked where parts are named left/right. A clean report is not a quality review. |
+| Match score | Compares outlines and triangle count with a reference, not colour or detail. |
+| Rig | Rigid by default: one bone per part, joints show seams. `--rig` files have no detail levels, break pieces or `open:` joint clips. Bones for your own characters are only as good as the joints and positions you declare. |
+| Smooth skinning | Cannot keep volume at bends past 45 degrees; thin limbs pinch. Check with `motion --pose`. |
+| Clips and `motion` | Checks cover foot sliding, clipping and loops, not whether it looks alive. Stills and numbers cannot judge timing: tell the user to watch it. Borrowed clips need a local KayKit pack and often suit unusual proportions badly (no knee or elbow to bend, big feet sink). |
+| Breaking | Pieces come from each part's own solid; parts that cannot be turned into a solid stay whole. Changing the part changes its pieces. Built-in physics only lands pieces on the ground; pass Rapier for collisions. |
+| Detail levels | Simplified by computer: small parts are dropped and outlines shift. Look with `--lods`. Rig exports have none. |
+| Locks | Cards, scattered copies, bent parts with their own grain and `paint` with `where:` cannot be locked. Baked assets may re-lay the shared texture. Shading from neighbours still follows the neighbours. The replay shows the code's shapes, not the locked ones. Restoring a version does not remove locks. |
+| Wear preview | Approximate: edges look wider, no grain, scratches or shine, cards not drawn. |
+| `patch` test bake | A whole part, not a region. Neighbouring parts' shading is missing. The estimate comes from triangle share and can be far off. |
+| Repaint reuse | Only dirt and edge maps are kept, and only if shape, layout and texture size are unchanged. Colour, normals and roughness are still redrawn. |
+| Painted wear (`meta.wear`) | Occlusion shows mainly in ambient and environment light. Adds seconds and about 0.5 to 1.4 MB per asset. |
+| `diff` | Compares geometry and position, not colour, texture, materials, clips or contract data. |
+| Families | Saves nothing when little is identical: small sets, assets with baked surfaces (each has its own texture), rigged bodies whose bones sit in different places (two different body builds share nothing). Small sets can ship MORE bytes than separately. Borrowed clips are refused. Break piece counts can differ from a member's normal export. Members can only be rebuilt together. The loader is tested in three.js only, not in a shipped game. Hashes are in the manifest and GLBs, not in each contract. |
+| Contract and `engine-check` | Collision is a simple proxy, not the mesh. Lists no switch distances for detail levels. Checks three.js (and Godot if installed); Unity and Unreal are not supported. It proves the promises load, not that the model looks good. |
+| Surfaces and decals | Stylised, not photographic. Wear is not baked onto a model from them. |
+| Kits and scenes | Only check the rules the kit file states; scenes merge by connectors, with no physics or lighting. |
+| Exemplars, lessons, defects, evidence, bench | Built from local history; on a fresh copy they are nearly empty. They guide, they do not prove quality. Paid bench tiers and `ask` cost money. |
+| Performance cache (`KILN_INCREMENTAL`) | Any code change empties it. Assets that are not deterministic are not cached. |
+| Licence | Kiln is Apache 2.0. Borrowed packs and reference models keep their own licences. |
+
 ## Every command
 
 All start with `node bin/kiln.js`. An MCP client has the ones marked * as `kiln_<name>` tools (`wear` is `kiln_wear_preview`, `patch` is `kiln_patch_bake`, `engine-check` is `kiln_engine_check`; `kiln_lock` also unlocks), plus `kiln_list_assets`, `kiln_read_asset` and `kiln_write_asset`.
