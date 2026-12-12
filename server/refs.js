@@ -78,3 +78,20 @@ export async function saveRefs(id, refs = []) {
   }
   return saved;
 }
+
+/**
+ * F-624: remove one reference picture from an item. It moves to .trash/refs-<id>-<time>/ (recoverable by hand, like a
+ * deleted item) with its credit line, so the builder and the reviewer, which read refs/<id>/, never see it again.
+ */
+export function removeRef(id, file) {
+  const dir = path.join(DIR.refs, id), name = path.basename(String(file || ''));
+  if (!name || name !== file || !/\.(png|jpe?g|webp|gif)$/i.test(name) || !fs.existsSync(path.join(dir, name))) throw new Error('No such reference picture');
+  const dest = path.join(DIR.trash, `refs-${id}-${new Date().toISOString().replace(/[:.]/g, '-')}`);
+  fs.mkdirSync(dest, { recursive: true }); fs.renameSync(path.join(dir, name), path.join(dest, name));
+  const cf = path.join(dir, 'credits.json');
+  if (fs.existsSync(cf)) {
+    const all = JSON.parse(fs.readFileSync(cf, 'utf8')), gone = all.filter((c) => c.file === name);
+    if (gone.length) { fs.writeFileSync(path.join(dest, 'credits.json'), JSON.stringify(gone, null, 2)); fs.writeFileSync(cf, JSON.stringify(all.filter((c) => c.file !== name), null, 2)); }
+  }
+  return dest;
+}

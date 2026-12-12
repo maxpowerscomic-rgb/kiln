@@ -1,0 +1,30 @@
+{
+  "id": "surface_car_decals",
+  "class": "surface_decal",
+  "prompt": "A decal sheet for a racing car: paint scratches, skid marks, mud smears, cracks and a couple of badges, packed into one atlas with named rectangles.",
+  "references": [],
+  "style": "low-poly",
+  "budget": null,
+  "scaleClass": null,
+  "required": {
+    "parts": [],
+    "options": [],
+    "joints": [],
+    "anchors": [],
+    "states": [],
+    "minOptions": 0,
+    "minJoints": 0,
+    "minAnchors": 0,
+    "minStates": 0
+  },
+  "handExpect": {
+    "parts": [],
+    "options": [],
+    "joints": [],
+    "anchors": [],
+    "states": []
+  },
+  "rig": null,
+  "hand": null,
+  "baseline": null
+}

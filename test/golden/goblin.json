@@ -1,0 +1,44 @@
+{
+  "asset": "goblin",
+  "files": {
+    "glb": true,
+    "contract": true
+  },
+  "triangles": 3552,
+  "bounds": {
+    "min": [
+      -0.6618,
+      0.0001,
+      -0.4153
+    ],
+    "max": [
+      0.6618,
+      1.3908,
+      0.4379
+    ]
+  },
+  "glbBounds": {
+    "min": [
+      -0.6618,
+      0.0001,
+      -0.4153
+    ],
+    "max": [
+      0.6618,
+      1.3908,
+      0.4379
+    ]
+  },
+  "parts": [
+    "body",
+    "eyes",
+    "mouth",
+    "teeth",
+    "loincloth",
+    "flap",
+    "belt"
+  ],
+  "anchors": [],
+  "joints": [],
+  "materials": 1
+}

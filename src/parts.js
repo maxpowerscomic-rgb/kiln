@@ -18,8 +18,11 @@
  *   - Triangle counts in the comments are for the defaults.
  *
  * Index: look · gem · crystalCluster · hoopBand · stud · rivetRing · plank · plankRow · wrap · handle ·
- *        pommel · crossguard · blade · shieldBoss · chainLink · chain · ropeCoil · bottle · candle
+ *        pommel · crossguard · blade · shieldBoss · chainLink · chain · ropeCoil · bottle · candle ·
+ *        humanoid (a rig-ready body kit: src/humanoid.js, docs/characters.md)
  */
+import { makeHumanoid } from './humanoid.js';
+
 export function makeParts(k) {
   const { lathe, slab, sweep, hull, union, box, cyl, part, Shape, trace } = k;
 
@@ -519,5 +522,5 @@ export function makeParts(k) {
 
   const api = { gem, crystalCluster, hoopBand, stud, rivetRing, shieldBoss, chainLink, chain, plank, plankRow, wrap, handle, pommel, crossguard, blade, ropeCoil, bottle, candle };
   for (const n of Object.keys(api)) api[n] = piece(n, api[n]);
-  return { look, ...api };
+  return { look, ...api, humanoid: makeHumanoid(k) };
 }

@@ -43,10 +43,10 @@ export function applyToon(root, { thickness } = {}) {
   const meshes = []; root.traverse((o) => { if (o.isMesh && !o.userData.kilnFxLayer && !o.userData.kilnOutline) meshes.push(o); });
   for (const m of meshes) {
     const src = m.material;
-    const toon = new THREE.MeshToonMaterial({ map: src.map || null, color: src.color?.clone() || new THREE.Color(1, 1, 1), gradientMap: gradientMap(), emissive: src.emissive?.clone() || new THREE.Color(0), emissiveMap: src.emissiveMap || null, emissiveIntensity: src.emissiveIntensity ?? 1, transparent: src.transparent, opacity: src.opacity });
+    const toon = new THREE.MeshToonMaterial({ map: src.map || null, color: src.color?.clone() || new THREE.Color(1, 1, 1), gradientMap: gradientMap(), emissive: src.emissive?.clone() || new THREE.Color(0), emissiveMap: src.emissiveMap || null, emissiveIntensity: src.emissiveIntensity ?? 1, transparent: src.transparent, opacity: src.opacity, ...(src.aoMap && { aoMap: src.aoMap }) });   // aoMap: baked wear (docs/textures.md)
     m.material = toon; m.userData.base = toon;
     // Outline: an inflated copy drawn inside-out. Smooth normals so hard edges do not crack.
-    const g = m.geometry.clone(); g.deleteAttribute('uv'); g.deleteAttribute('normal');
+    const g = m.geometry.clone(); g.deleteAttribute('uv'); g.deleteAttribute('normal'); if (g.attributes.uv1) g.deleteAttribute('uv1');   // a second UV set (meta.uv2) splits seams the outline must not
     const smooth = mergeVertices(g, 1e-4); smooth.computeVertexNormals();
     const line = new THREE.Mesh(smooth, outlineMat(t)); line.userData.kilnOutline = true; line.castShadow = false; line.raycast = () => {};
     m.add(line);

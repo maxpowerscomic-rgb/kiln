@@ -12,6 +12,7 @@
 import ManifoldModule from 'manifold-3d';
 import * as THREE from 'three';
 import { MeshoptSimplifier } from 'meshoptimizer';
+import { bevelManifold, breakupManifold } from './quality.js';
 
 let wasm;
 /** Build tracing state. build.js switches it on and reads `steps` afterwards. */
@@ -59,6 +60,10 @@ export async function loadKit() {
     refineTo(len) { return new Shape(this.m.refineToLength(len)); }
     /** Round off all edges sharper than `sharp` degrees, then subdivide n times. */
     soften(n = 2, sharp = 60, smoothness = 0) { return new Shape(this.m.smoothOut(sharp, smoothness).refine(n)); }
+    /** Round the hard edges (a .cut or .add leaves them) to about r metres; flat areas stay flat (src/quality.js). */
+    bevel(r, opts = {}) { return new Shape(bevelManifold(this.m, r, { Manifold, Mesh: wasm.Mesh, ...opts })); }
+    /** Break up large flat faces with shallow secondary facets and low noise (rocks, terrain; src/quality.js). */
+    breakup(opts = {}) { return new Shape(breakupManifold(this.m, opts)); }
     warp(fn) { return new Shape(this.m.warp((v) => { const r = fn(v[0], v[1], v[2]); if (r) { v[0] = r[0]; v[1] = r[1]; v[2] = r[2]; } })); }
     /** Bend the Y extent into an arc of `deg` degrees, curving toward +X (negative: toward -X). */
     bend(deg) {
@@ -174,6 +179,7 @@ export async function loadKit() {
       }
     }
     const ringLen = (i) => ((i + 1 < n ? ringStart[i + 1] : verts.length / 3) - ringStart[i]);
+    const lens = ringStart.map((_, i) => ringLen(i));      // measured before any cap adds a vertex, so a ring that closed to a point (scale 0) is still seen as one vertex
     for (let i = 0; i + 1 < n; i++) {
       const A = ringStart[i], Bn = ringStart[i + 1], la = ringLen(i), lb = ringLen(i + 1);
       for (let j = 0; j < m; j++) {
@@ -184,7 +190,7 @@ export async function loadKit() {
       }
     }
     const cap = (i, flip) => {
-      if (ringLen(i) === 1) return;
+      if (lens[i] === 1) return;                         // a pointed end needs no cap: its fan already closes it
       const c = verts.length / 3, S = ringStart[i]; let cx = 0, cy = 0, cz = 0;
       for (let j = 0; j < m; j++) { cx += verts[(S + j) * 3]; cy += verts[(S + j) * 3 + 1]; cz += verts[(S + j) * 3 + 2]; }
       verts.push(cx / m, cy / m, cz / m);
@@ -304,6 +310,10 @@ export async function loadKit() {
    *              { swatch, where: (f) => boolean }  per triangle, f = { x, y, z, nx, ny, nz, h }
    *              (whole triangles only: `where` cannot split a face, so use it for faces by
    *              direction, e.g. (f) => f.ny > 0.9 for tops)
+   *              { swatch, project: 'front'|'back'|'left'|'right'|'side'|'top', shapes: [{ rect: [cx, cy, w, h] } | { circle: [cx, cy, r] } |
+   *                { stripe: [cy, h] } | { poly: [[x, y], ...] }], facing: 0.2 }  painted as seen from that side: the triangles are
+   *              split along each outline, so stripes, numbers and emblems keep their edges (src/quality.js)
+   *   bevel    : metres: round the part's hard edges (what a .cut or .add leaves) to about this width; flat areas stay flat
    *   detail   : surface pattern over the swatch: 'woodgrain', 'planks', 'bark', 'stone', 'brushed',
    *              'hammered', 'weave', 'leather', 'scales' (see src/details.js). Not combinable with paint.
    *   detailSize : metres per repeat of the pattern across the part (default 0.25)
@@ -311,20 +321,22 @@ export async function loadKit() {
    *   smooth   : crease angle in degrees; edges sharper than this stay hard (default 35)
    *   under    : 0..1, how far downward-facing faces darken toward the swatch's dark end (default 0.8)
    *   voxel    : cube size in metres; rebuilds this part out of cubes (the voxel look)
-   *   bone     : (characters, later) the bone this part rides on
+   *   bone     : (characters) the rig bone this part follows, e.g. 'hand_l' (see src/rig.js; used by `kiln build --rig`)
+   *   skin     : (smooth skinning, src/skin.js) 'smooth' | 'soft' | 'rigid' | { pin: 'bone' }; only read when the rig asks for skinning: 'smooth'
    *   rides    : name of the part this one is fixed to. It then moves with that part (bands on a lid, a handle on a door)
    *              and the two are one group in the model. Do not repeat the other part's joint.
    *   joint    : makes the part movable in games: { type: 'hinge' | 'spin' | 'slide', pivot: [x, y, z], axis: [x, y, z], range: [from, to] }
    *              hinge and spin turn about `axis` through `pivot` (range in degrees; spin needs none); slide moves along `axis` (range in metres)
    */
-  const PART_KEYS = ['surf', 'swatch', 'grad', 'gradAxis', 'paint', 'detail', 'detailSize', 'finish', 'smooth', 'under', 'voxel', 'bone', 'joint', 'rides', 'material'];
+  const PART_KEYS = ['surf', 'swatch', 'grad', 'gradAxis', 'paint', 'detail', 'detailSize', 'finish', 'smooth', 'under', 'voxel', 'bone', 'joint', 'rides', 'material', 'skin', 'bevel', 'detailNormal'];
   const BREAK_MATERIALS = ['ceramic', 'glass', 'stone', 'wood', 'metal', 'soft', 'fixed'];          // how a part breaks (see src/fracture.js)
   const part = (name, shape, opts = {}) => {
-    const { surf = null, swatch = 'grey', grad = 'part', gradAxis = 'y', paint = null, detail = null, detailSize = 0.25, finish = null, smooth = 35, under = 0.8, voxel = 0, bone = null, joint = null, rides = null, material = null } = opts;
+    const { surf = null, swatch = 'grey', grad = 'part', gradAxis = 'y', paint = null, detail = null, detailSize = 0.25, finish = null, smooth = 35, under = 0.8, voxel = 0, bone = null, joint = null, rides = null, material = null, skin = null, bevel = 0 } = opts;
+    if (bevel) shape = shape.bevel(bevel);   // round the part's hard edges (src/quality.js); off unless asked
     const unknown = Object.keys(opts).filter((k) => !PART_KEYS.includes(k));
     if (detail && paint) throw new Error(`Part "${name}": detail and paint cannot be combined; split it into two parts`);
     if (material && !BREAK_MATERIALS.includes(material)) throw new Error(`Part "${name}": unknown material "${material}". Known: ${BREAK_MATERIALS.join(', ')}`);
-    const spec = { name, shape, surf, swatch, grad, gradAxis, paint, detail, detailSize, finish, smooth, under, voxel, bone, joint, rides, material, unknown };
+    const spec = { name, shape, surf, swatch, grad, gradAxis, paint, detail, detailSize, finish, smooth, under, voxel, bone, joint, rides, material, unknown, ...(skin && { skin }), ...(opts.detailNormal && { detailNormal: opts.detailNormal }) };   // detailNormal: src/normalmap.js
     if (trace.on) trace.steps.push({ op: 'part', shape, name, line: lineOf() });
     return spec;
   };
@@ -337,7 +349,8 @@ export async function loadKit() {
    *   rate : speed multiplier        count : particle count (sparkle/embers)
    */
   /** A named attachment point games can find: where a hand grips, a muzzle fires, a rider sits. rot is [x, y, z] degrees. */
-  const anchor = (name, at = [0, 0, 0], { rot = [0, 0, 0] } = {}) => ({ anchor: true, name: String(name), at, rot });
+  // use / accepts (contract v2, optional): what the anchor is for ('grip', 'seat') and what may attach there; only added when given.
+  const anchor = (name, at = [0, 0, 0], { rot = [0, 0, 0], use, accepts } = {}) => ({ anchor: true, name: String(name), at, rot, ...(use !== undefined && { use: String(use) }), ...(accepts !== undefined && { accepts: [].concat(accepts).map(String) }) });
   /**
    * Drawn detail: flat shapes projected onto baked parts from one side, as colour, relief or both.
    *   draw('side', [{ line: [[z, y], ...], groove: 0.006, width: 0.008 }, { text: '27', at: [z, y], size: 0.4, color: '#fff' }], { on: ['body'] })

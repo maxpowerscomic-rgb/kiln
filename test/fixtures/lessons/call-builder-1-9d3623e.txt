@@ -1,0 +1,2 @@
+job.kind === 'create' ? createPrompt(job, cfg) : editPrompt(job, cfg)
+first

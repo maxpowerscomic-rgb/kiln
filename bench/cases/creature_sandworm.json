@@ -1,0 +1,41 @@
+{
+  "id": "creature_sandworm",
+  "class": "creature",
+  "prompt": "A huge desert sandworm rising out of the dunes: a segmented body with knobbed plates, a toothed round mouth with a collar and a crest, and a finned tail.",
+  "references": [],
+  "style": "low-poly",
+  "budget": 7000,
+  "scaleClass": "landmark",
+  "required": {
+    "parts": [
+      "segment",
+      "tail"
+    ],
+    "options": [],
+    "joints": [],
+    "anchors": [],
+    "states": [],
+    "minOptions": 0,
+    "minJoints": 0,
+    "minAnchors": 0,
+    "minStates": 0
+  },
+  "handExpect": {
+    "parts": [
+      "head",
+      "head_mouth",
+      "head_teeth",
+      "segment",
+      "tail"
+    ],
+    "options": [
+      "armour"
+    ],
+    "joints": [],
+    "anchors": [],
+    "states": []
+  },
+  "rig": null,
+  "hand": null,
+  "baseline": null
+}

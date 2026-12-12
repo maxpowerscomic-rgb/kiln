@@ -1,0 +1,13 @@
+{
+  "_about": "Which project an asset belongs to: an exact id in `ids` first, else by id prefix (longest prefix wins). Anything that matches neither is 'unassigned', which is private to 'unassigned'. 'kiln' is Kiln's own demo assets: they may be shown to any project. `shareable` lists project names and/or asset ids the OWNER has agreed may be shown to other projects; it is empty until the owner fills it in. See docs/exemplars.md.",
+  "prefixes": {
+    "kit_": "kiln",
+    "dk_": "kiln"
+  },
+  "ids": {},
+  "default": "unassigned",
+  "open": [
+    "kiln"
+  ],
+  "shareable": []
+}

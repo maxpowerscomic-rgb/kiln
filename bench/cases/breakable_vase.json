@@ -1,0 +1,39 @@
+{
+  "id": "breakable_vase",
+  "class": "breakable",
+  "prompt": "A ceramic vase with two handles that shatters into pieces when it is hit.",
+  "references": [],
+  "style": "low-poly",
+  "budget": 1800,
+  "scaleClass": "prop",
+  "required": {
+    "parts": [
+      "handles"
+    ],
+    "options": [],
+    "joints": [],
+    "anchors": [],
+    "states": [],
+    "minOptions": 0,
+    "minJoints": 0,
+    "minAnchors": 0,
+    "minStates": 0
+  },
+  "handExpect": {
+    "parts": [
+      "body",
+      "handles"
+    ],
+    "options": [
+      "shape",
+      "glaze"
+    ],
+    "joints": [],
+    "anchors": [],
+    "states": []
+  },
+  "rig": null,
+  "hand": "vase",
+  "baseline": null,
+  "breakable": true
+}

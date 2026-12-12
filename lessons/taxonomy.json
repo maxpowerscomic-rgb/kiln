@@ -1,0 +1,349 @@
+{
+  "_comment": "Defect codes (spec B2). Versioned: a code is only ever added or retired with a version bump, never renamed. kind: objective, style, taste or process. measurable: a check in src/gates.js (or the rig/motion adapters) emits it. checks: which checks emit it (check.js = an existing build warning, now coded). Unknown codes go to lessons/quarantine.jsonl.",
+  "version": 1,
+  "severities": [
+    "blocker",
+    "major",
+    "minor",
+    "polish"
+  ],
+  "codes": [
+    {
+      "code": "silhouette_wrong",
+      "title": "Silhouette does not read as the object",
+      "kind": "style",
+      "measurable": false,
+      "severity": "major",
+      "checks": []
+    },
+    {
+      "code": "proportion_wrong",
+      "title": "Proportions are off",
+      "kind": "style",
+      "measurable": false,
+      "severity": "major",
+      "checks": []
+    },
+    {
+      "code": "missing_named_part",
+      "title": "A part the request or brief names is missing",
+      "kind": "objective",
+      "measurable": true,
+      "severity": "blocker",
+      "checks": [
+        "requirements"
+      ]
+    },
+    {
+      "code": "part_not_readable",
+      "title": "A part does not read as what it is",
+      "kind": "style",
+      "measurable": false,
+      "severity": "major",
+      "checks": []
+    },
+    {
+      "code": "placeholder_primitive",
+      "title": "A plain box, ball or cylinder stands in for a shaped part",
+      "kind": "style",
+      "measurable": false,
+      "severity": "major",
+      "checks": []
+    },
+    {
+      "code": "floating_part",
+      "title": "A part touches nothing",
+      "kind": "objective",
+      "measurable": true,
+      "severity": "major",
+      "checks": [
+        "contact"
+      ]
+    },
+    {
+      "code": "parts_not_touching",
+      "title": "A part stands off its neighbour with a visible gap",
+      "kind": "objective",
+      "measurable": true,
+      "severity": "minor",
+      "checks": [
+        "contact"
+      ]
+    },
+    {
+      "code": "z_fighting",
+      "title": "Two parts share a surface and will flicker",
+      "kind": "objective",
+      "measurable": true,
+      "severity": "major",
+      "checks": [
+        "overlap"
+      ]
+    },
+    {
+      "code": "buried_part",
+      "title": "A part is hidden inside another",
+      "kind": "objective",
+      "measurable": true,
+      "severity": "minor",
+      "checks": [
+        "overlap"
+      ]
+    },
+    {
+      "code": "thin_part",
+      "title": "A part is thinner than the style allows",
+      "kind": "style",
+      "measurable": true,
+      "severity": "major",
+      "checks": [
+        "thickness",
+        "check.js"
+      ]
+    },
+    {
+      "code": "detail_too_small",
+      "title": "A detail is too small to read at full-asset distance",
+      "kind": "objective",
+      "measurable": true,
+      "severity": "polish",
+      "checks": [
+        "detail_size",
+        "check.js"
+      ]
+    },
+    {
+      "code": "recess_painted_not_cut",
+      "title": "A recess is painted on instead of cut",
+      "kind": "style",
+      "measurable": false,
+      "severity": "minor",
+      "checks": []
+    },
+    {
+      "code": "trim_not_proud",
+      "title": "Trim sits flush instead of standing proud",
+      "kind": "style",
+      "measurable": false,
+      "severity": "minor",
+      "checks": []
+    },
+    {
+      "code": "interior_solid",
+      "title": "A container or cabin is solid inside",
+      "kind": "objective",
+      "measurable": false,
+      "severity": "major",
+      "checks": []
+    },
+    {
+      "code": "hands_feet_placeholder",
+      "title": "Hands or feet are blocks or mittens",
+      "kind": "style",
+      "measurable": false,
+      "severity": "major",
+      "checks": []
+    },
+    {
+      "code": "skin_seam_visible",
+      "title": "A seam shows where one body part meets the next",
+      "kind": "style",
+      "measurable": false,
+      "severity": "minor",
+      "checks": []
+    },
+    {
+      "code": "colour_value_flat",
+      "title": "A material is one flat tone",
+      "kind": "style",
+      "measurable": false,
+      "severity": "minor",
+      "checks": []
+    },
+    {
+      "code": "accent_misused",
+      "title": "The accent colour is used in the wrong places",
+      "kind": "style",
+      "measurable": false,
+      "severity": "minor",
+      "checks": []
+    },
+    {
+      "code": "material_finish_wrong",
+      "title": "A material or finish is wrong for the part",
+      "kind": "style",
+      "measurable": false,
+      "severity": "minor",
+      "checks": []
+    },
+    {
+      "code": "options_missing_or_weak",
+      "title": "Options are missing, or a choice does not change anything visible",
+      "kind": "objective",
+      "measurable": true,
+      "severity": "major",
+      "checks": [
+        "requirements",
+        "check.js"
+      ]
+    },
+    {
+      "code": "joint_missing",
+      "title": "A part that should move has no joint",
+      "kind": "objective",
+      "measurable": true,
+      "severity": "major",
+      "checks": [
+        "requirements"
+      ]
+    },
+    {
+      "code": "anchor_missing",
+      "title": "An attachment point the game needs is missing",
+      "kind": "objective",
+      "measurable": true,
+      "severity": "major",
+      "checks": [
+        "requirements"
+      ]
+    },
+    {
+      "code": "state_missing_or_wrong",
+      "title": "A state is missing or refers to something that does not exist",
+      "kind": "objective",
+      "measurable": true,
+      "severity": "major",
+      "checks": [
+        "requirements",
+        "check.js"
+      ]
+    },
+    {
+      "code": "budget_exceeded",
+      "title": "Over the triangle budget or the detail ceiling",
+      "kind": "objective",
+      "measurable": true,
+      "severity": "blocker",
+      "checks": [
+        "budget",
+        "check.js"
+      ]
+    },
+    {
+      "code": "scale_wrong",
+      "title": "Built at the wrong size for its scale class",
+      "kind": "objective",
+      "measurable": true,
+      "severity": "major",
+      "checks": [
+        "scale"
+      ]
+    },
+    {
+      "code": "build_error",
+      "title": "The asset code fails or is misused",
+      "kind": "objective",
+      "measurable": true,
+      "severity": "blocker",
+      "checks": [
+        "check.js"
+      ]
+    },
+    {
+      "code": "export_invalid",
+      "title": "The exported model is broken or placed wrongly (mesh, normals, UVs, materials, origin, facing, contract)",
+      "kind": "objective",
+      "measurable": true,
+      "severity": "major",
+      "checks": [
+        "mesh",
+        "materials",
+        "origin",
+        "facing",
+        "contract",
+        "check.js"
+      ]
+    },
+    {
+      "code": "rig_joint_wrong",
+      "title": "A joint or bone is wrong",
+      "kind": "objective",
+      "measurable": true,
+      "severity": "major",
+      "checks": [
+        "rig",
+        "check.js"
+      ]
+    },
+    {
+      "code": "skinning_collapse",
+      "title": "Skinning tears, collapses or drifts",
+      "kind": "objective",
+      "measurable": true,
+      "severity": "major",
+      "checks": [
+        "rig"
+      ]
+    },
+    {
+      "code": "animation_foot_slide",
+      "title": "Feet slide while planted",
+      "kind": "objective",
+      "measurable": true,
+      "severity": "major",
+      "checks": [
+        "motion"
+      ]
+    },
+    {
+      "code": "animation_clipping",
+      "title": "Parts pass through each other in a clip",
+      "kind": "objective",
+      "measurable": true,
+      "severity": "major",
+      "checks": [
+        "motion"
+      ]
+    },
+    {
+      "code": "reviewer_unclear",
+      "title": "The review asked for something unclear or wrong",
+      "kind": "process",
+      "measurable": false,
+      "severity": "minor",
+      "checks": []
+    },
+    {
+      "code": "brief_wrong",
+      "title": "The brief asked for the wrong thing",
+      "kind": "process",
+      "measurable": false,
+      "severity": "major",
+      "checks": []
+    },
+    {
+      "code": "research_wrong",
+      "title": "The research gave wrong numbers or structure",
+      "kind": "process",
+      "measurable": false,
+      "severity": "major",
+      "checks": []
+    },
+    {
+      "code": "kiln_feature_gap",
+      "title": "Kiln cannot express what is needed",
+      "kind": "process",
+      "measurable": false,
+      "severity": "major",
+      "checks": []
+    },
+    {
+      "code": "user_taste_preference",
+      "title": "A matter of the user’s taste, not a defect",
+      "kind": "taste",
+      "measurable": false,
+      "severity": "polish",
+      "checks": []
+    }
+  ]
+}

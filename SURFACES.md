@@ -34,8 +34,8 @@ A 1024 set with three variants takes about 15 to 60 seconds, depending on how bu
 ## A recipe
 
 ```js
-// surfaces/rr_hardpan.surface.kiln.js
-export const meta = { name: 'rr_hardpan', about: 'Cracked desert hardpan', tile: 5, sizes: [1024, 512], variants: 3, seed: 37, bump: 1.4, roughness: 0.9,
+// surfaces/hardpan.surface.kiln.js
+export const meta = { name: 'hardpan', about: 'Cracked desert hardpan', tile: 5, sizes: [1024, 512], variants: 3, seed: 37, bump: 1.4, roughness: 0.9,
   ref: { image: '/path/to/look-sheet.webp', region: [0.02, 0.86, 0.98, 1.0] } };
 export const palette = { dust: '#fdebd6', light: '#f8dcc0', base: '#f0c9a6', edge: '#e5b394', crack: '#c48682', shadow: '#b47884', grit: '#d6a98e' };
 export default ({ noise, cracks, pebbles, ramp }) => {
@@ -161,7 +161,7 @@ The numbers find problems; your eye on the sheet decides. A surface with big del
 
 ```js
 import { loadKilnSurface, applyKilnSurface } from './kiln-surface.js';
-const sand = await loadKilnSurface('/textures/kiln/rr_sand.contract.json');   // smallest exported size, variant 1
+const sand = await loadKilnSurface('/textures/kiln/sand.contract.json');   // smallest exported size, variant 1
 const mat = new THREE.MeshStandardMaterial();
 applyKilnSurface(mat, sand, { mapping: 'world', fade: [48, 168] });
 ```
@@ -181,8 +181,8 @@ applyKilnSurface(mat, sand, { mapping: 'world', fade: [48, 168] });
 ## Decal and trim sheets
 
 ```js
-// surfaces/rr_decals.decals.kiln.js
-export const meta = { name: 'rr_decals', sizes: [1024, 512], seed: 5 };
+// surfaces/decals.decals.kiln.js
+export const meta = { name: 'decals', sizes: [1024, 512], seed: 5 };
 export const palette = { rubber: '#3a3036', dirt: '#dcaa7e', ... };
 export default ({ scratches, smear, splat, skid, crack, stain, logo }) => [
   scratches('car_scratch_long', { px: [384, 160], metres: [0.8, 0.33], count: 16, angle: -5, spread: 10 }),

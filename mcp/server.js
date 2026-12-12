@@ -17,59 +17,36 @@ import { fileURLToPath } from 'node:url';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
+import { makePaths } from './paths.js';
 
 // Nothing but the transport may write to stdout: send stray console output to stderr.
 for (const k of ['log', 'info', 'debug']) console[k] = (...a) => console.error(...a);
 const log = (msg) => process.stderr.write(`[kiln-mcp] ${msg}\n`);
 
-const ROOT = fs.realpathSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'));
-const WORKSPACE = path.dirname(ROOT);                       // GLB paths may live anywhere under here
-const ASSETS = path.join(ROOT, 'assets'), OUT = path.join(ROOT, 'out'), NOTES = path.join(ROOT, 'notes');
-const KILN_BIN = path.join(ROOT, 'bin', 'kiln.js');
+// The kiln folder. KILN_MCP_ROOT points the server at another folder with the same layout (assets/, out/, notes/,
+// versions/): the path tests use a temp folder so they never touch the real one. Unset, it is this kiln folder.
+// With it set, builds write to <root>/out (KILN_OUT_DIR for the child) unless KILN_OUT_DIR is set already.
+const CODE_ROOT = fs.realpathSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'));
+const ROOT = process.env.KILN_MCP_ROOT ? fs.realpathSync(path.resolve(process.env.KILN_MCP_ROOT)) : CODE_ROOT;
+const P = makePaths(ROOT);
+const { WORKSPACE, ASSETS, OUT, NOTES, contained, assetName, assetPath, listAssetNames, guardAsset, guardFiles, existingAsset, glbPath, kilnFile, referenceOf } = P;
+const KILN_BIN = path.join(CODE_ROOT, 'bin', 'kiln.js');
+// src/versions.js always uses this kiln folder's versions/, so with another root the version tools refuse to run
+// (after the path checks) rather than touch the real history.
+const versionsHere = () => { if (ROOT !== CODE_ROOT) throw new Error(`Versions are not available when KILN_MCP_ROOT points away from ${CODE_ROOT}.`); };
+const BUILD_ENV = process.env.KILN_MCP_ROOT && !process.env.KILN_OUT_DIR ? { ...process.env, KILN_OUT_DIR: OUT } : process.env;
 
 const DEFAULT_VIEWS = '3/4,front,side,top', DEFAULT_CELL = 300;
 const VIEW_NAMES = ['3/4', 'front', 'side', 'top', 'back', 'low', 'wire', 'silhouette', 'parts', 'close'];
 const VIEW_RE = new RegExp(`^(${VIEW_NAMES.join('|')})(@(\\d+\\.?\\d*|\\.\\d+)(x(\\d+\\.?\\d*|\\.\\d+))?)?$`);
 const MAX_VIEWS = 12, MAX_SOURCE_BYTES = 1024 * 1024;
 const BUILD_TIMEOUT_MS = +(process.env.KILN_MCP_BUILD_TIMEOUT_MS || 120_000);
+const MOTION_TIMEOUT_MS = +(process.env.KILN_MCP_MOTION_TIMEOUT_MS || 300_000);   // kiln_motion: one browser, every clip
+const CLIP_RE = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/;                                   // clip names, as src/clips.js allows them
 const IDLE_MS = +(process.env.KILN_MCP_IDLE_MS ?? 10 * 60_000);    // close Chrome after this long unused; 0 = never
 const RECYCLE_AFTER = +(process.env.KILN_MCP_RECYCLE_AFTER || 100); // relaunch Chrome after this many renders
 
-// ---------------------------------------------------------------- paths
-
-const isInside = (base, p) => { const rel = path.relative(base, p); return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel)); };
-
-function assetName(name) {
-  if (typeof name !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(name)) throw new Error(`Invalid asset name ${JSON.stringify(name)}: use letters, digits, _ and - only (no path, no extension).`);
-  return name;
-}
-const assetPath = (name) => path.join(ASSETS, assetName(name) + '.kiln.js');
-function existingAsset(name) {
-  const f = assetPath(name);
-  if (!fs.existsSync(f)) throw new Error(`No asset "${name}". Assets: ${listAssetNames().join(', ') || '(none)'}`);
-  return f;
-}
-const listAssetNames = () => (fs.existsSync(ASSETS) ? fs.readdirSync(ASSETS) : []).filter((f) => f.endsWith('.kiln.js')).map((f) => f.slice(0, -'.kiln.js'.length)).sort();
-
-/** A caller-supplied GLB path: relative paths resolve against the kiln folder; the real file must be under WORKSPACE. */
-function glbPath(p) {
-  if (typeof p !== 'string' || !p.trim()) throw new Error('Missing GLB path.');
-  const abs = path.resolve(ROOT, p);
-  const outside = (f) => new Error(`GLB paths must be under ${WORKSPACE} (got ${f}).`);
-  if (!isInside(WORKSPACE, abs)) throw outside(abs);
-  if (path.extname(abs).toLowerCase() !== '.glb') throw new Error(`Not a .glb file: ${p}`);
-  if (!fs.existsSync(abs) || !fs.statSync(abs).isFile()) throw new Error(`No such file: ${abs}`);
-  const real = fs.realpathSync(abs);                          // a symlink must not lead out of the workspace either
-  if (!isInside(WORKSPACE, real)) throw outside(real);
-  return real;
-}
-
-/** A path Kiln itself reported (GLB, report): must stay inside the kiln folder. */
-function kilnFile(p) {
-  const abs = path.resolve(ROOT, p);
-  if (!isInside(ROOT, abs)) throw new Error(`Path is outside the kiln folder: ${abs}`);
-  return abs;
-}
+// ---------------------------------------------------------------- paths (rules in mcp/paths.js)
 
 function parseViews(views) {
   const list = String(views ?? DEFAULT_VIEWS).split(',').map((v) => v.trim()).filter(Boolean);
@@ -120,27 +97,29 @@ const children = new Set();
 const GLB_LINE = /^ {2}glb {3}(.+)\n/m;
 
 /**
- * Run `node bin/kiln.js build <file> --no-sheet`. The CLI prints the "glb" line last, after the GLB
- * and report are on disk, and then spends ~0.6 s loading Playwright just to close a browser it never
- * opened; so this resolves as soon as that line arrives and lets the child finish on its own.
+ * Run `node bin/kiln.js build <file> --no-sheet` (plus `--rig` for the skinned model). The CLI prints the "glb" line
+ * last, after the GLB and report are on disk, and then spends ~0.6 s loading Playwright just to close a browser it
+ * never opened; so this resolves as soon as that line arrives and lets the child finish on its own.
  */
-function runBuild(file) {
+const runBuild = (file, extra = []) => runKiln(['build', file, '--no-sheet', ...extra], { early: GLB_LINE });
+/** Run `node bin/kiln.js <args>`; resolves { code, out, err } when it exits (or, with `early`, when stdout matches it). */
+function runKiln(args, { early = null, timeout = BUILD_TIMEOUT_MS } = {}) {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [KILN_BIN, 'build', file, '--no-sheet'], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, [KILN_BIN, ...args], { cwd: CODE_ROOT, env: BUILD_ENV, stdio: ['ignore', 'pipe', 'pipe'] });
     children.add(child);
     let out = '', err = '', settled = false;
     const finish = (code) => { if (!settled) { settled = true; resolve({ code, out, err }); } };
-    const timer = setTimeout(() => { err += `\nBuild timed out after ${BUILD_TIMEOUT_MS} ms.`; child.kill('SIGKILL'); }, BUILD_TIMEOUT_MS);
-    child.stdout.on('data', (d) => { out += d; if (GLB_LINE.test(out)) finish(null); });
+    const timer = setTimeout(() => { err += `\n${args[0] === 'build' ? 'Build' : 'kiln ' + args[0]} timed out after ${timeout} ms.`; child.kill('SIGKILL'); }, timeout);
+    child.stdout.on('data', (d) => { out += d; if (early && early.test(out)) finish(null); });
     child.stderr.on('data', (d) => { err += d; });
     child.on('error', (e) => { clearTimeout(timer); children.delete(child); if (!settled) { settled = true; reject(e); } });
     child.on('close', (code) => { clearTimeout(timer); children.delete(child); finish(code); });
   });
 }
 
-async function buildAsset(name) {
+async function buildAsset(name, { rig = false } = {}) {
   const file = existingAsset(name), t0 = Date.now();
-  const { code, out, err } = await runBuild(file);
+  const { code, out, err } = await runBuild(file, rig ? ['--rig'] : []);
   const m = GLB_LINE.exec(out);
   if (!m) {
     const why = (err || out).split('\n').filter((l) => !/^\s+at .*node:internal/.test(l)).join('\n').trim();   // drop Node's own stack frames
@@ -153,14 +132,6 @@ async function buildAsset(name) {
 
 // ---------------------------------------------------------------- sheets and reports
 
-function referenceOf(report) {
-  if (!report.ref) return { ref: null };
-  if (!fs.existsSync(report.ref)) return { ref: null, warning: `reference not found: ${report.ref}` };
-  const real = fs.realpathSync(report.ref);
-  if (!isInside(WORKSPACE, real)) return { ref: null, warning: `reference is outside ${WORKSPACE}, not shown: ${real}` };
-  return { ref: real };
-}
-
 /** Render the asset's sheet (reference row underneath when it has one). Mutates report.sheet / report.match. */
 async function renderAssetSheet(report, { views, cell, score }) {
   const glb = kilnFile(report.glb);
@@ -168,7 +139,8 @@ async function renderAssetSheet(report, { views, cell, score }) {
   const rows = [{ label: report.name, glb, stats: report }];
   const { ref, warning } = referenceOf(report);
   if (ref) rows.push({ label: 'reference: ' + path.basename(ref), glb: ref });
-  report.sheet = await withRenderer((r) => r.renderSheet(rows, path.join(OUT, report.name + '.sheet.png'), { views, cell }));
+  const sheetFile = contained(path.join(OUT, assetName(report.name) + (report.rig ? '.rig.sheet.png' : '.sheet.png')));   // report.name comes from the asset's meta
+  report.sheet = await withRenderer((r) => r.renderSheet(rows, sheetFile, { views, cell }));
   if (ref && score) report.match = await withRenderer((r) => r.matchScore(glb, ref));
   return { sheet: report.sheet, warning };
 }
@@ -179,6 +151,13 @@ function formatReport(r) {
   L.push(`${r.errors.length ? 'FAIL' : 'ok'}  ${r.name}: ${r.tris} tris (budget ${r.budget}), ${r.parts} parts, size ${r.size.join(' x ')} m`);
   for (const p of r.partList || []) L.push(`      ${p.name.padEnd(16)} ${String(p.tris).padStart(5)} tris  ${p.swatch}${p.finish && p.finish !== 'standard' ? '  [' + p.finish + ']' : ''}${p.voxel ? '  voxel ' + p.voxel : ''}`);
   for (const e of r.effects || []) L.push(`      fx ${e.type} at ${e.at.join(', ')} size ${e.size}`);
+  if (r.rig) {
+    L.push(`      rig: ${r.rig.skins} skin, ${r.rig.joints} joints, ${r.rig.skinnedPrimitives} skinned meshes, ${r.rig.vertices} vertices (one bone each: ${r.rig.oneBonePerVertex}, weights sum to 1: ${r.rig.weightsSumToOne}, rest pose matches mesh: ${r.rig.restMatchesMesh}, no loops: ${r.rig.noCycles})`);
+    for (const l of r.rig.tree || []) L.push('        ' + l);
+    L.push(`      anchors: ${Object.entries(r.rig.anchors || {}).map(([a, b]) => a + ' -> ' + b).join(', ') || 'none'}`);
+    for (const c of r.rig.checks || []) L.push('      ok    ' + c);
+    for (const c of r.rig.clips || []) L.push(`      clip  ${c.name}: ${c.duration} s${c.loop ? ', loops' : ''}, bones ${c.bones.join(', ')}`);
+  }
   if (r.match) L.push(`  match ${r.match.score}/100 vs reference  (silhouette overlap: ${Object.entries(r.match.views).map(([k, v]) => k + ' ' + v + '%').join(', ')}; triangles ${r.match.triRatio}x)`);
   for (const e of r.errors) L.push('  ERROR ' + e);
   for (const w of r.warnings || []) L.push('  warn  ' + w);
@@ -195,13 +174,15 @@ function image(file) {
 }
 
 /** Build, render the sheet, score against the reference, save the report: what `kiln build` does. */
-async function buildAndLook(name, { views, cell }, extraLines = []) {
+async function buildAndLook(name, { views, cell, rig = false }, extraLines = []) {
   const viewList = parseViews(views);
-  const { report, reportFile, buildMs } = await buildAsset(name);
+  const { report, reportFile, buildMs } = await buildAsset(name, { rig });
+  // a rig build with errors writes its report but no model: say why, with nothing to draw
+  if (rig && report.errors.length) return { content: [text([formatReport(report), ...extraLines, `  no sheet: the rig build failed (build ${buildMs} ms)`].join('\n'))], isError: true };
   const t1 = Date.now();
   const { sheet, warning } = await renderAssetSheet(report, { views: viewList, cell, score: true });
   const renderMs = Date.now() - t1;
-  fs.writeFileSync(reportFile, JSON.stringify(report, null, 2));
+  fs.writeFileSync(kilnFile(reportFile), JSON.stringify(report, null, 2));
   const img = image(sheet);
   const lines = [formatReport(report)];
   if (warning) lines.push('  warn  ' + warning);
@@ -211,12 +192,16 @@ async function buildAndLook(name, { views, cell }, extraLines = []) {
 
 // ---------------------------------------------------------------- server
 
+// Stated in every tool that runs asset code. See docs/security.md.
+const RUNS_CODE = 'An asset file (.kiln.js) is a program: building it runs its JavaScript on this machine with the user\'s permissions, and it can read or write any file the user can. Only build asset files you wrote or have read; building one from someone else is running their code.';
+
 const server = new McpServer(
   { name: 'kiln', version: '0.1.0' },
   {
     instructions: [
       'Kiln builds small JavaScript asset files (assets/<name>.kiln.js) into game-ready GLB models and renders contact sheets so you can look at the result.',
       'Typical loop: kiln_list_assets, kiln_read_asset, then kiln_write_asset (writes the source, builds, and returns the report and the sheet in one call). Use kiln_snapshot before a risky rewrite and kiln_restore to go back.',
+      'Trust: ' + RUNS_CODE + ' The path rules (asset names, files inside the kiln folder, GLBs inside the workspace) limit what a tool call can name; they do not limit what the asset code does. kiln_build, kiln_motion, kiln_write_asset and kiln_restore run asset code; no tool calls a paid API.',
       'Units are metres, +Y is up, models face +Z. Read the "match" line and compare your row with the reference row on the sheet. kiln_palette shows the swatch names; kiln_profile gives a reference model\'s width at each height.',
       `Views: ${VIEW_NAMES.join(', ')}. "view@f" aims at fraction f of the height with 3x zoom, "view@fxz" sets zoom z (e.g. "3/4@0.88x4"). Default sheet is "${DEFAULT_VIEWS}" at cell ${DEFAULT_CELL}; ask for more views or a larger cell only when you need the detail.`,
     ].join('\n'),
@@ -245,9 +230,37 @@ function tool(name, config, handler) {
 
 tool('kiln_build', {
   title: 'Build an asset and look at it',
-  description: 'Build assets/<asset>.kiln.js into out/<asset>.glb, check it, and render a contact sheet. Returns the text report (triangles, parts, size, errors, warnings, match score against the reference if the asset has one) and the sheet as a PNG image, with the reference model in a second row when there is one.',
-  inputSchema: { asset: assetArg, views: viewsArg, cell: cellArg },
-}, ({ asset, views, cell = DEFAULT_CELL }) => buildAndLook(assetName(asset), { views, cell }));
+  description: 'Build assets/<asset>.kiln.js into out/<asset>.glb, check it, and render a contact sheet. Returns the text report (triangles, parts, size, errors, warnings, match score against the reference if the asset has one) and the sheet as a PNG image, with the reference model in a second row when there is one. ' + RUNS_CODE,
+  inputSchema: { asset: assetArg, views: viewsArg, cell: cellArg, rig: z.boolean().optional().describe('Build the skinned model instead (out/<asset>.rig.glb, .rig.contract.json, .rig.report.json, .rig.sheet.png), as `kiln build <asset> --rig`: bones from the asset\'s joints, a body kit (parts.humanoid), meta.rig or assets/<asset>.rig.json. The report adds the bone tree, the anchors\' bones and the rest-pose checks. The plain model is not touched. Default false.') },
+}, ({ asset, views, cell = DEFAULT_CELL, rig = false }) => buildAndLook(assetName(asset), { views, cell, rig }));
+
+tool('kiln_motion', {
+  title: 'Motion sheets of a rigged character',
+  description: 'Rebuild the skinned model (out/<asset>.rig.glb, as kiln_build with rig) and draw one motion sheet per keyframe clip (out/<asset>.<clip>.motion.png): frames over time from the front, side and 3/4, phase bars, a trail and speed strip of one bone, and checks (arm to head, lowest point, loop seam). Returns the numbers per clip and the sheets as PNG images. Clips live in meta.rig.clips or assets/<asset>.rig.json. ' + RUNS_CODE,
+  inputSchema: {
+    asset: assetArg,
+    clip: z.string().max(64).optional().describe('Only this clip (letters, digits, _ and -). Default: every clip.'),
+    frames: z.number().int().min(4).max(24).optional().describe('Time steps per clip (each drawn from front, side and 3/4). Default: 8 to 12, by clip length.'),
+  },
+}, async ({ asset, clip, frames }) => {
+  const name = guardAsset(asset), file = existingAsset(name);     // every per-asset file, .rig.* included, stays in the kiln folder
+  if (clip !== undefined && !CLIP_RE.test(clip)) throw new Error(`Invalid clip name ${JSON.stringify(clip)}: letters, digits, _ and - only, starting with a letter.`);
+  if (clip) contained(path.join(OUT, `${name}.${clip}.motion.png`));
+  const { report, buildMs } = await buildAsset(name, { rig: true });
+  if (report.errors.length) return { content: [text(`${formatReport(report)}\n  no motion sheet: the rig build failed (build ${buildMs} ms)`)], isError: true };
+  const { inspectGLB } = await import('../src/inspect.js');
+  const have = (await inspectGLB(kilnFile(report.glb))).clips.filter((c) => c.loop !== undefined).map((c) => c.name);
+  if (!have.length) throw new Error(`"${name}" has no keyframe clips; add "clips" to meta.rig or assets/${name}.rig.json (see docs/characters.md).`);
+  if (clip && !have.includes(clip)) throw new Error(`"${name}" has no clip "${clip}". Clips: ${have.join(', ')}.`);
+  const want = clip ? [clip] : have;
+  for (const c of want) { if (!CLIP_RE.test(c)) throw new Error(`Clip name ${JSON.stringify(c)} cannot name a file.`); contained(path.join(OUT, `${name}.${c}.motion.png`)); }
+  const t1 = Date.now(), { code, out, err } = await runKiln(['motion', file, ...(clip ? [clip] : []), '--no-build', ...(frames ? [`--frames=${frames}`] : [])], { timeout: MOTION_TIMEOUT_MS });
+  const sheets = [...out.matchAll(/^\s+sheet (.+)$/gm)].map((m) => kilnFile(m[1].trim()));
+  const lines = out.split('\n').filter((l) => /^(ok|CHECK)\s|^\s+(warn|sheet)\s/.test(l));
+  if (!sheets.length) throw new Error(`No motion sheet was drawn${code != null ? ` (exit ${code})` : ''}:\n${(err || out).trim() || '(no output)'}`);
+  lines.push(`  clips ${want.join(', ')}  (rig build ${buildMs} ms, sheets ${Date.now() - t1} ms)`);
+  return { content: [text(lines.join('\n')), ...sheets.map((f) => image(f).block)] };
+});
 
 tool('kiln_look', {
   title: 'Re-render the sheet of the last build',
@@ -268,6 +281,17 @@ tool('kiln_look', {
   return { content: [text(lines.join('\n')), img.block] };
 });
 
+tool('kiln_engine_check', {
+  title: 'Engine import check',
+  description: 'Build the asset into a temp folder and load its GLB and contract the way a game does (three.js GLTFLoader and the shipped runtime), then check what the contract promises: scale, facing, origin, materials, joints, states, anchors, clips, levels of detail, breakable runtime. Returns a pass/fail table. engine "three" uses a headless browser (textures included); "three-node" needs no browser and skips textured assets.',
+  inputSchema: { asset: assetArg, engine: z.enum(['three', 'three-node']).optional().describe('Default three-node.') },
+  annotations: { readOnlyHint: true },
+}, async ({ asset, engine = 'three-node' }) => {
+  const name = assetName(asset); existingAsset(name);
+  const { code, out, err } = await runKiln(['engine-check', name, `--engine=${engine}`]);
+  return { content: [text((out || err).trim() + (code ? `\n(exit ${code})` : ''))] };
+});
+
 tool('kiln_compare', {
   title: 'Compare GLB files side by side',
   description: 'Render any GLB files as rows of one contact sheet at the same camera scale, so their sizes compare honestly. Writes out/compare.png and returns it as an image.',
@@ -277,7 +301,7 @@ tool('kiln_compare', {
   const viewList = parseViews(views), files = glbs.map(glbPath);
   const base = files.map((f) => path.basename(f));
   const rows = files.map((f, i) => ({ glb: f, label: base.indexOf(base[i]) !== base.lastIndexOf(base[i]) ? path.relative(WORKSPACE, f).split(path.sep).slice(-3).join('/') : base[i] }));
-  const sheet = await withRenderer((r) => r.renderSheet(rows, path.join(OUT, 'compare.png'), { views: viewList, cell }));
+  const sheet = await withRenderer((r) => r.renderSheet(rows, contained(path.join(OUT, 'compare.png')), { views: viewList, cell }));
   const img = image(sheet);
   return { content: [text(`${rows.map((r, i) => `row ${i + 1}: ${r.glb}`).join('\n')}\nviews ${viewList.join(',')}  (sheet ${img.dims} px)\nsheet ${sheet}`), img.block] };
 });
@@ -312,7 +336,7 @@ tool('kiln_palette', {
   inputSchema: {},
   annotations: { idempotentHint: true },
 }, async () => {
-  const file = await withRenderer((r) => r.renderPalette(path.join(OUT, 'palette.png')));
+  const file = await withRenderer((r) => r.renderPalette(contained(path.join(OUT, 'palette.png'))));
   const { SWATCHES } = await import('../src/palette.js');
   return { content: [text(`${SWATCHES.length} swatches: ${SWATCHES.map((s) => s[0]).join(', ')}\nchart ${file}`), image(file).block] };
 });
@@ -326,11 +350,12 @@ tool('kiln_list_assets', {
   const { listVersions } = await import('../src/versions.js');
   const assets = listAssetNames().map((name) => {
     const a = { name, source: path.join('assets', name + '.kiln.js'), built: false };
+    try { guardFiles(name); } catch (e) { a.refused = e.message; return a; }   // a symlink leading out: read nothing for it
     try {
       const r = JSON.parse(fs.readFileSync(path.join(OUT, name + '.report.json'), 'utf8'));
       Object.assign(a, { built: true, tris: r.tris, budget: r.budget, parts: r.parts, size: r.size, errors: r.errors?.length || 0, warnings: r.warnings?.length || 0, glb: r.glb, reference: r.ref || null, match: r.match?.score ?? null });
     } catch { /* never built */ }
-    try { a.versions = listVersions(name).length; } catch { a.versions = 0; }
+    try { versionsHere(); a.versions = listVersions(name).length; } catch { a.versions = 0; }
     try { a.notes = JSON.parse(fs.readFileSync(path.join(NOTES, name + '.json'), 'utf8')).length; } catch { a.notes = 0; }
     return a;
   });
@@ -346,7 +371,7 @@ tool('kiln_read_asset', {
 
 tool('kiln_write_asset', {
   title: 'Write an asset, build it and look',
-  description: 'Write the full source to assets/<asset>.kiln.js (creating or replacing it), then build and return the report and the contact sheet, exactly like kiln_build: one call to edit and look. The previous source is NOT kept unless you saved it with kiln_snapshot first. If the build fails the new source stays on disk so you can fix it. The source is JavaScript and is executed by the build.',
+  description: 'Write the full source to assets/<asset>.kiln.js (creating or replacing it), then build and return the report and the contact sheet, exactly like kiln_build: one call to edit and look. The previous source is NOT kept unless you saved it with kiln_snapshot first. If the build fails the new source stays on disk so you can fix it. ' + RUNS_CODE,
   inputSchema: {
     asset: assetArg,
     source: z.string().min(1).describe('The complete new contents of the asset file (an ES module exporting `meta` and a default builder function). `meta.name` should equal the asset name.'),
@@ -354,13 +379,14 @@ tool('kiln_write_asset', {
   },
   annotations: { destructiveHint: true },
 }, async ({ asset, source, views, cell = DEFAULT_CELL }) => {
-  const name = assetName(asset), file = assetPath(name);
+  const name = guardAsset(asset), file = assetPath(name);     // name rule, and no symlink out of the kiln folder
   parseViews(views);                                           // reject bad views before touching the file
   if (Buffer.byteLength(source) > MAX_SOURCE_BYTES) throw new Error(`Source is too large (limit ${MAX_SOURCE_BYTES} bytes).`);
   const existed = fs.existsSync(file);
   fs.mkdirSync(ASSETS, { recursive: true });
-  const tmp = path.join(ASSETS, `.${name}.kiln.js.${process.pid}.tmp`);
-  fs.writeFileSync(tmp, source);
+  const tmp = contained(path.join(ASSETS, `.${name}.kiln.js.${process.pid}.tmp`));
+  fs.rmSync(tmp, { force: true });                             // a stale temp file (or a link planted there) is removed, not followed
+  fs.writeFileSync(tmp, source, { flag: 'wx' });
   fs.renameSync(tmp, file);
   const wrote = `  wrote ${file} (${existed ? 'replaced' : 'new'}, ${Buffer.byteLength(source)} bytes)`;
   try { return await buildAndLook(name, { views, cell }, [wrote]); } catch (e) { throw new Error(`${e.message}\n${wrote.trim()}; the file was written, the build did not succeed.`); }
@@ -371,7 +397,7 @@ tool('kiln_notes', {
   description: 'Notes the user left on individual parts in the live viewer (notes/<asset>.json): time, part, text, and the 3D point and camera position they were looking from. Set clear to true to delete them once handled; the cleared notes are returned one last time.',
   inputSchema: { asset: assetArg, clear: z.boolean().optional().describe('Delete the notes file after reading it. Default false.') },
 }, async ({ asset, clear = false }) => {
-  const name = assetName(asset), f = path.join(NOTES, name + '.json');
+  const name = guardAsset(asset), f = path.join(NOTES, name + '.json');
   if (!fs.existsSync(f)) return { content: [text(JSON.stringify({ asset: name, notes: [] }, null, 2))] };
   const notes = JSON.parse(fs.readFileSync(f, 'utf8'));
   if (clear) fs.rmSync(f);
@@ -380,12 +406,13 @@ tool('kiln_notes', {
 
 tool('kiln_snapshot', {
   title: 'Save a version',
-  description: 'Save the asset\'s current source and built model as a new numbered version in versions/<asset>/, with a note saying what changed. Does nothing if the source has not changed since the last version.',
-  inputSchema: { asset: assetArg, note: z.string().max(500).optional().describe('What changed or why this version matters.') },
-}, async ({ asset, note = '' }) => {
-  const name = assetName(asset); existingAsset(name);
-  const { snapshot } = await import('../src/versions.js');
-  const v = snapshot(name, { note, by: 'agent' });
+  description: 'Save the asset\'s current source and built model as a new numbered version in versions/<asset>/, with a note saying what changed. Does nothing if the source has not changed since the last version. Refused when the current source does not build cleanly (its errors are returned), unless force is true.',
+  inputSchema: { asset: assetArg, note: z.string().max(500).optional().describe('What changed or why this version matters.'), force: z.boolean().optional().describe('Save even though the current build has errors.') },
+}, async ({ asset, note = '', force = false }) => {
+  const name = assetName(asset); existingAsset(name); versionsHere();
+  const { snapshotChecked } = await import('../src/versions.js');
+  const res = await snapshotChecked(name, { note, by: 'agent' }, { force }), v = res.version;
+  if (res.refused) return { isError: true, content: [text(`not saved: the current build of ${name} has errors (fix them, or pass force: true):\n${res.errors.map((e) => '  ' + e).join('\n')}`)] };
   return { content: [text(v ? `saved v${v.n} of ${name}${note ? ': ' + note : ''}` : 'no change since the last version')] };
 });
 
@@ -395,19 +422,19 @@ tool('kiln_versions', {
   inputSchema: { asset: assetArg },
   annotations: { readOnlyHint: true },
 }, async ({ asset }) => {
-  const name = assetName(asset);
+  const name = guardAsset(asset); versionsHere();
   const { listVersions } = await import('../src/versions.js');
   return { content: [text(JSON.stringify({ asset: name, versions: listVersions(name).map(({ hash, ...v }) => v) }, null, 2))] };
 });
 
 tool('kiln_restore', {
   title: 'Restore a version',
-  description: 'Make a saved version current again: copies its source back to assets/<asset>.kiln.js (replacing the current source; snapshot first if it is worth keeping), rebuilds, saves the result as the newest version, and returns the report and contact sheet.',
+  description: 'Make a saved version current again: copies its source back to assets/<asset>.kiln.js (replacing the current source; snapshot first if it is worth keeping), rebuilds, saves the result as the newest version, and returns the report and contact sheet. ' + RUNS_CODE,
   inputSchema: { asset: assetArg, version: z.number().int().min(1).describe('Version number from kiln_versions.'), views: viewsArg, cell: cellArg },
   annotations: { destructiveHint: true },
 }, async ({ asset, version, views, cell = DEFAULT_CELL }) => {
-  const name = assetName(asset);
-  parseViews(views);
+  const name = guardAsset(asset);                              // the version files read and the asset files replaced
+  parseViews(views); versionsHere();
   const { restore, snapshot } = await import('../src/versions.js');
   restore(name, version);
   const res = await buildAndLook(name, { views, cell }, [`  restored v${version}`]);

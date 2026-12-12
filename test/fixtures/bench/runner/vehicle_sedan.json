@@ -1,0 +1,25 @@
+{
+  "review": {
+    "score": 63,
+    "models": {
+      "critic": "claude-fable-5-2"
+    },
+    "tokens": 18000,
+    "costUsd": 0.1939,
+    "seconds": 30
+  },
+  "generate": {
+    "status": "failed",
+    "assetId": null,
+    "scores": [],
+    "models": {
+      "builder": "claude-opus-5-5",
+      "critic": "claude-fable-5-2"
+    },
+    "builds": 3,
+    "tokens": 120000,
+    "costUsd": 0.2781,
+    "seconds": 87,
+    "buildValid": false
+  }
+}

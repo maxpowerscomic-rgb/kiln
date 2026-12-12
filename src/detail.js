@@ -94,15 +94,16 @@ export function makeDetail(k) {
     return new Shape((detail ? shape.m.refineToLength(detail) : shape.m).warp((v) => { const [x, y, z] = v; v[0] = x + 2 * amount * f(x, y, z, 3.1); v[1] = y + 2 * amount * f(x, y, z, 17.3); v[2] = z + 2 * amount * f(x, y, z, 41.9); }));
   }
   /** Chisel: slice n flat facets off a shape, as if carved. depth: 0..1, how far in the cuts may go. */
-  function chisel(shape, { n = 14, depth = 0.25, seed = 1 } = {}) {
+  function chisel(shape, { n = 14, depth = 0.25, seed = 1, breakup } = {}) {
     const r = random(seed), b = shape.bounds(), c = b.min.map((v, i) => (v + b.max[i]) / 2), h = b.max.map((v, i) => (v - b.min[i]) / 2); let m = shape.m;
     for (let i = 0; i < n; i++) { const y = 1 - (2 * (i + r())) / n, q = Math.sqrt(Math.max(0, 1 - y * y)), a = i * 2.39996 + r() * 0.8, d = V3(Math.cos(a) * q, y, Math.sin(a) * q), ext = Math.hypot(d.x * h[0], d.y * h[1], d.z * h[2]), cutAt = ext * (1 - depth * r()); m = m.trimByPlane([-d.x, -d.y, -d.z], -(d.x * c[0] + d.y * c[1] + d.z * c[2] + cutAt)); }
-    return new Shape(m);
+    return breakup ? new Shape(m).breakup({ seed, ...(typeof breakup === 'object' ? breakup : {}) }) : new Shape(m);   // breakup: opt-in, src/quality.js
   }
   /** Rock: a chiselled stone standing on y = 0. size: [w, h, d]. detail: edge length of its rough surface (0 = clean facets). */
-  function rock(size = [1, 0.7, 0.9], { seed = 1, facets = 22, depth = 0.45, roughness = 0.5, detail = 0 } = {}) {
+  function rock(size = [1, 0.7, 0.9], { seed = 1, facets = 22, depth = 0.45, roughness = 0.5, detail = 0, breakup } = {}) {
     const [w, h, d] = size; let s = chisel(sphere(1, { seg: 20 }).scale(w * 0.56, h * 0.56, d * 0.56), { n: facets, depth, seed }); const big = Math.max(w, h, d);
     if (detail) s = rough(rough(s, { amount: big * 0.03 * roughness, size: big * 0.3, seed, detail }), { amount: big * 0.008 * roughness, size: big * 0.07, seed: seed + 5 });
+    if (breakup) s = s.sit().breakup({ seed, ...(typeof breakup === 'object' ? breakup : {}) });   // opt-in, src/quality.js
     return s.sit();
   }
 

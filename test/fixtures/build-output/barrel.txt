@@ -1,0 +1,7 @@
+ok  barrel: 340 tris (budget 400), 4 parts, size 0.201 x 0.2117 x 0.201 m
+      body               128 tris  wood_red
+      hoop_top            96 tris  iron
+      hoop_bottom         96 tris  iron
+      bung                20 tris  wood_light
+  warn  no options: export 2 to 6 `options` (a part style, a size, the main colour) so variants and per-part choices work
+  glb   <OUT>/barrel.glb

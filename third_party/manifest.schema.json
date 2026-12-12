@@ -1,0 +1,99 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Kiln third-party manifest",
+  "type": "object",
+  "required": [
+    "manifestVersion",
+    "rows"
+  ],
+  "properties": {
+    "manifestVersion": {
+      "const": 1
+    },
+    "rows": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "sourceUrl",
+          "licenceId",
+          "licenceTextReadAt",
+          "dateChecked",
+          "checkedBy",
+          "outputMaySell",
+          "filesInRepo",
+          "usedFor"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "kind": {
+            "enum": [
+              "clip",
+              "model",
+              "texture",
+              "weights",
+              "dataset",
+              "code",
+              "audio"
+            ]
+          },
+          "sourceUrl": {
+            "type": "string",
+            "minLength": 1
+          },
+          "licenceId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "SPDX id, or the literal 'unknown'"
+          },
+          "licenceTextReadAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "local path or URL; null only when licenceId is 'unknown'"
+          },
+          "dateChecked": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          },
+          "checkedBy": {
+            "type": "string",
+            "minLength": 1
+          },
+          "outputMaySell": {
+            "enum": [
+              true,
+              false,
+              "unknown"
+            ]
+          },
+          "filesInRepo": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "usedFor": {
+            "type": "string",
+            "minLength": 1
+          },
+          "notes": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

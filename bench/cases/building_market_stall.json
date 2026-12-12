@@ -1,0 +1,47 @@
+{
+  "id": "building_market_stall",
+  "class": "building_kit",
+  "prompt": "A small market stall for a toon village: wooden walls, a roof, a cloth awning and a counter. It needs a smoke anchor and a cook anchor.",
+  "references": [],
+  "style": "toon",
+  "budget": 6000,
+  "scaleClass": "building",
+  "required": {
+    "parts": [
+      "walls",
+      "roof",
+      "cloth"
+    ],
+    "options": [],
+    "joints": [],
+    "anchors": [
+      "smoke",
+      "cook"
+    ],
+    "states": [],
+    "minOptions": 0,
+    "minJoints": 0,
+    "minAnchors": 0,
+    "minStates": 0
+  },
+  "handExpect": {
+    "parts": [
+      "walls",
+      "roof",
+      "cloth"
+    ],
+    "options": [
+      "b",
+      "v"
+    ],
+    "joints": [],
+    "anchors": [
+      "cook",
+      "sit_1"
+    ],
+    "states": []
+  },
+  "rig": null,
+  "hand": null,
+  "baseline": null
+}

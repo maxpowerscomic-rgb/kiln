@@ -1,0 +1,146 @@
+{
+  "version": "v1",
+  "aliases": [
+    "static-2026-12-04"
+  ],
+  "created": "2026-12-10",
+  "frame": {
+    "before": [
+      "",
+      "Self-check before you finish (the reviewer marked these down most often on first drafts):"
+    ],
+    "after": [
+      "Look at your last render against each line and fix any that fail before handing in."
+    ]
+  },
+  "lessons": [
+    "v1-main-mass",
+    "v1-thickness",
+    "v1-contact",
+    "v1-integration",
+    "v1-recesses",
+    "v1-trim",
+    "v1-no-plain-primitive",
+    "v1-readable",
+    "v1-value-accents",
+    "v1-variety",
+    "v1-visibility",
+    "v1-numbers",
+    "v1-style-tail"
+  ],
+  "note": "REVIEW_LESSONS of 2026-12-04 as a lesson set. Rendered as frame.before, the body lessons in scope, frame.after, then the tail lessons in scope, joined by newlines. pins: each lesson's wording, scope and position as they were when the set was made; selecting this set renders exactly them.",
+  "pins": {
+    "v1-main-mass": {
+      "wording": "- Main mass first: in the side and front views, does the overall outline match the reference/research (rise, height, width, where it is widest)? Fix the big shape before any detail.",
+      "scope": {
+        "level": "global"
+      },
+      "position": "body"
+    },
+    "v1-thickness": {
+      "wording": "- Thickness: no part thinner than about 1/12 of the asset's largest size unless the request says thin. Blades at least 18% as thick as wide, trunks, poles, rims, fingers, plates and soil discs chunky. When unsure, make it 25% thicker.",
+      "scope": {
+        "level": "style",
+        "style": {
+          "in": [
+            "low-poly",
+            "toon",
+            "voxel"
+          ]
+        }
+      },
+      "position": "body"
+    },
+    "v1-contact": {
+      "wording": "- Contact: every part touches or sinks 2 to 5 mm into the part it belongs to. Nothing floats, stands off, sits coplanar with another face (z-fight), or hides fully inside another part. Check the side view for gaps.",
+      "scope": {
+        "level": "global"
+      },
+      "position": "body"
+    },
+    "v1-integration": {
+      "wording": "- Integration: corners, fenders, haunches and hoods of one body are cut from or kept out of ONE shared blob (.cut / .keep), not separate pods bolted on.",
+      "scope": {
+        "level": "global"
+      },
+      "position": "body"
+    },
+    "v1-recesses": {
+      "wording": "- Recesses are cut, not painted: holes, slots, scoops, keyholes and panels are a real cut with a darker insert set back, never a dark shape on the surface.",
+      "scope": {
+        "level": "global"
+      },
+      "position": "body"
+    },
+    "v1-trim": {
+      "wording": "- Trim stands 5 to 12 mm proud with an undercut so a dark seam line shows; a lid overhangs its base; caps wrap the corners they sit on.",
+      "scope": {
+        "level": "global"
+      },
+      "position": "body"
+    },
+    "v1-no-plain-primitive": {
+      "wording": "- No plain primitive for a visible part: every large box or tube gets one step, flare, taper, crease, frame or sleeve so its outline is not a bare slab.",
+      "scope": {
+        "level": "global"
+      },
+      "position": "body"
+    },
+    "v1-readable": {
+      "wording": "- Readable at full-asset distance: grooves, keyholes, streaks and serrations at least 2% of the asset size and few and bold; drop details that would only read in a close-up.",
+      "scope": {
+        "level": "style",
+        "style": {
+          "in": [
+            "low-poly",
+            "toon",
+            "voxel"
+          ]
+        }
+      },
+      "position": "body"
+    },
+    "v1-value-accents": {
+      "wording": "- Value and accents: each material has a light-to-dark grad (not one flat tone), the accent colour is used only on the focal/accent parts and differs from neighbouring trim, metals are mid-grey not near-black, gems are deep coloured with a faint emissive (a quarter strength or less), never washed-out pink.",
+      "scope": {
+        "level": "global"
+      },
+      "position": "body"
+    },
+    "v1-variety": {
+      "wording": "- Variety: repeated organic pieces (lumps, strands, fronds) vary in size 0.7x to 1.3x and are placed unevenly; the outline is not a perfect ring.",
+      "scope": {
+        "level": "global"
+      },
+      "position": "body"
+    },
+    "v1-visibility": {
+      "wording": "- Visibility: anything the request names (seats, dash, cargo, inner layer) must be visible in at least one standard view; use glass finish or openings to show interiors.",
+      "scope": {
+        "level": "global"
+      },
+      "position": "body"
+    },
+    "v1-numbers": {
+      "wording": "- Numbers: overall size within 5% of the brief's SIZE, triangles inside budget with no dense segments on flat faces and no sliver triangles.",
+      "scope": {
+        "level": "global"
+      },
+      "position": "body"
+    },
+    "v1-style-tail": {
+      "wording": "Part thickness and the size and amount of detail follow the style guide.",
+      "scope": {
+        "level": "style",
+        "style": {
+          "notIn": [
+            "low-poly",
+            "toon",
+            "voxel"
+          ]
+        }
+      },
+      "position": "tail"
+    }
+  }
+}

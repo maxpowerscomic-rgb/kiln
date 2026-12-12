@@ -1,0 +1,141 @@
+<!doctype html>
+<!--
+  Rig check for a skinned Kiln model (kiln build <asset> --rig). Opened by scripts/rig-check.js, which serves this
+  page, three and the GLB from a local port and saves what window.rigCheck() returns. It draws the model with a
+  SkeletonHelper and labelled bones, turns bones one at a time, and measures where every part's skinned vertices
+  went, so "the head turns the visor, the arm carries the hand" is a number as well as a picture.
+-->
+<html><head><meta charset="utf-8">
+<script type="importmap">{ "imports": { "three": "/node_modules/three/build/three.module.js", "three/addons/": "/node_modules/three/examples/jsm/" } }</script>
+</head><body style="margin:0;background:#2a2a2e">
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { kiln } from '/runtime/kiln-runtime.js';
+
+const W = 520, H = 620;
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setSize(W, H); renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.NeutralToneMapping;
+document.body.appendChild(renderer.domElement);
+
+function stage() {
+  const scene = new THREE.Scene(); scene.background = new THREE.Color(0x3a3a40);
+  scene.add(new THREE.HemisphereLight(0xeef3ff, 0x55504a, 1.6));
+  const key = new THREE.DirectionalLight(0xfff1dc, 2.2); key.position.set(-1, 2, 2); scene.add(key);
+  const fill = new THREE.DirectionalLight(0xbfd4ff, 0.8); fill.position.set(1.5, 0.5, -1); scene.add(fill);
+  const grid = new THREE.GridHelper(2, 20, 0x777777, 0x4a4a4a); scene.add(grid);
+  return scene;
+}
+const VIEWS = { front: [0, 0.55, 2.4], side: [2.4, 0.55, 0], '3/4': [1.55, 0.9, 1.85], back: [0, 0.55, -2.4] };
+
+/** Every part mesh's skinned vertex positions, in model space. */
+function skinned(model) {
+  model.updateMatrixWorld(true);
+  const out = {}, v = new THREE.Vector3();
+  for (const [name, m] of Object.entries(model.userData.kiln.parts)) {
+    const n = m.geometry.attributes.position.count, a = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { m.getVertexPosition(i, v); v.applyMatrix4(m.matrixWorld); a.set([v.x, v.y, v.z], i * 3); }
+    out[name] = a;
+  }
+  return out;
+}
+const centroid = (a) => { const c = [0, 0, 0]; for (let i = 0; i < a.length; i += 3) for (let k = 0; k < 3; k++) c[k] += a[i + k]; return c.map((x) => x / (a.length / 3)); };
+const maxMove = (a, b) => { let m = 0; for (let i = 0; i < a.length; i += 3) m = Math.max(m, Math.hypot(a[i] - b[i], a[i + 1] - b[i + 1], a[i + 2] - b[i + 2])); return m; };
+const r4 = (x) => +x.toFixed(4);
+
+function draw(model, { view, xray = false, labels = true, title = '' }) {
+  const scene = stage();
+  scene.add(model);
+  for (const m of Object.values(model.userData.kiln.parts)) {
+    m.material.transparent = xray; m.material.opacity = xray ? 0.28 : 1; m.material.depthWrite = !xray; m.material.needsUpdate = true;
+  }
+  const helper = new THREE.SkeletonHelper(model); helper.material.depthTest = false; helper.material.color = new THREE.Color(0xffffff); helper.material.vertexColors = false; helper.material.linewidth = 2; scene.add(helper);
+  const dots = new THREE.Group(); scene.add(dots);
+  const bones = Object.values(model.userData.kiln.bones), wp = new THREE.Vector3();
+  model.updateMatrixWorld(true);
+  for (const b of bones) {
+    const d = new THREE.Mesh(new THREE.SphereGeometry(0.016, 12, 8), new THREE.MeshBasicMaterial({ color: /_l$/.test(b.name) ? 0x40e0ff : /_r$/.test(b.name) ? 0xff5a8a : 0xffe040, depthTest: false }));
+    d.renderOrder = 10; b.getWorldPosition(d.position); dots.add(d);
+  }
+  const cam = new THREE.PerspectiveCamera(32, W / H, 0.01, 20); cam.position.set(...VIEWS[view]); cam.lookAt(0, 0.55, 0);
+  renderer.render(scene, cam);
+  // compose: the render plus bone names
+  const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
+  g.drawImage(renderer.domElement, 0, 0);
+  g.font = '12px -apple-system, Helvetica, sans-serif'; g.textBaseline = 'middle';
+  if (labels) for (const b of bones) {
+    b.getWorldPosition(wp); const p = wp.clone().project(cam), x = (p.x * 0.5 + 0.5) * W, y = (-p.y * 0.5 + 0.5) * H;
+    const w = g.measureText(b.name).width, tx = /_r$/.test(b.name) === (view !== 'back') && view !== 'side' ? x - 10 - w : x + 10;
+    g.fillStyle = 'rgba(0,0,0,0.55)'; g.fillRect(tx - 2, y - 7, w + 4, 14); g.fillStyle = '#fff'; g.fillText(b.name, tx, y);
+  }
+  g.font = 'bold 14px -apple-system, Helvetica, sans-serif'; g.fillStyle = '#fff'; g.fillText(title, 10, 16);
+  g.font = '12px -apple-system, Helvetica, sans-serif'; g.fillStyle = '#ccc'; g.fillText(`view: ${view}${xray ? ', see-through' : ''}  (yellow centre, cyan = left, pink = right)`, 10, H - 14);
+  scene.remove(model);
+  for (const m of Object.values(model.userData.kiln.parts)) { m.material.transparent = false; m.material.opacity = 1; m.material.depthWrite = true; }
+  return c;
+}
+function sheet(cells, cols) {
+  const rows = Math.ceil(cells.length / cols), c = document.createElement('canvas'); c.width = W * cols; c.height = H * rows; const g = c.getContext('2d');
+  cells.forEach((cell, i) => g.drawImage(cell, (i % cols) * W, Math.floor(i / cols) * H));
+  return c.toDataURL('image/png');
+}
+
+window.rigCheck = async (url) => {
+  const model = await kiln.load(new GLTFLoader(), url), k = model.userData.kiln, B = k.bones;
+  const reset = () => { for (const b of Object.values(B)) b.quaternion.identity(); model.updateMatrixWorld(true); };
+  const result = { bones: Object.keys(B), parts: Object.keys(k.parts), skins: [], tests: {}, anchors: {} };
+  model.traverse((o) => { if (o.isSkinnedMesh && !result.skins.includes(o.skeleton.bones.length)) result.skins.push(o.skeleton.bones.length); });
+  result.skinnedMeshes = Object.values(k.parts).filter((m) => m.isSkinnedMesh).length;
+  // rest pose: skinned positions equal the stored (bind) positions
+  reset();
+  const rest = skinned(model);
+  // (attributes may be interleaved, so read them through the attribute, not .array)
+  let restErr = 0; for (const [n, m] of Object.entries(k.parts)) { const p = m.geometry.attributes.position, a = rest[n]; for (let i = 0; i < p.count; i++) restErr = Math.max(restErr, Math.abs(a[i * 3] - p.getX(i)), Math.abs(a[i * 3 + 1] - p.getY(i)), Math.abs(a[i * 3 + 2] - p.getZ(i))); }
+  result.restPoseMaxError = restErr;
+  const pictures = {};
+  pictures.rest = sheet([draw(model, { view: 'front', xray: true, title: 'rest pose, skeleton' }), draw(model, { view: 'side', xray: true, title: 'rest pose, skeleton' }), draw(model, { view: '3/4', title: 'rest pose, solid + skeleton' })], 3);
+  // one bone at a time: which parts move, and do they move rigidly with that bone
+  const turns = { head: ['z', 0.35], upper_arm_l: ['z', 0.8], upper_arm_r: ['x', -1.0], hand_l: ['z', 0.9], foot_l: ['x', 0.45], upper_leg_r: ['x', -0.6], spine: ['z', 0.2], forearm_l: ['x', -1.4], lower_leg_l: ['x', 1.4] };   // elbow and knee: only rigs that have them
+  for (const [bone, [ax, ang]] of Object.entries(turns)) {
+    if (!B[bone]) continue;
+    reset(); B[bone].rotation[ax] = ang; model.updateMatrixWorld(true);
+    const now = skinned(model), moved = [], still = [];
+    let rigidErr = 0;
+    for (const [n, m] of Object.entries(k.parts)) {
+      const d = maxMove(rest[n], now[n]); (d > 1e-3 ? moved : still).push(n);
+      // expected: every vertex carried by its own bone's change since rest (bone world now x bone world at rest^-1)
+      const own = B[m.userData.bone], M = own.matrixWorld.clone().multiply(m.skeleton.boneInverses[m.skeleton.bones.indexOf(own)]), v = new THREE.Vector3();
+      for (let i = 0; i < rest[n].length; i += 3) { v.set(rest[n][i], rest[n][i + 1], rest[n][i + 2]).applyMatrix4(M); rigidErr = Math.max(rigidErr, v.distanceTo(new THREE.Vector3(now[n][i], now[n][i + 1], now[n][i + 2]))); }
+    }
+    result.tests[bone] = { turn: `${ax} ${(ang * 180 / Math.PI).toFixed(0)} deg`, moved, stillCount: still.length, rigidMaxError: rigidErr };
+  }
+  // hand rides the arm: the hand-to-cuff and hand-to-shoulder distances stay fixed when the upper arm turns
+  if (B.upper_arm_l && k.parts.hand_left && k.parts.cuff_left) {
+    reset(); const h0 = centroid(rest.hand_left), c0 = centroid(rest.cuff_left), s = B.upper_arm_l.getWorldPosition(new THREE.Vector3()).toArray();
+    B.upper_arm_l.rotation.z = 0.8; const now = skinned(model), h1 = centroid(now.hand_left), c1 = centroid(now.cuff_left);
+    const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+    result.handOnArm = { handMoved: r4(dist(h0, h1)), handToCuffBefore: r4(dist(h0, c0)), handToCuffAfter: r4(dist(h1, c1)), handToShoulderBefore: r4(dist(h0, s)), handToShoulderAfter: r4(dist(h1, s)), handCentreBefore: h0.map(r4), handCentreAfter: h1.map(r4) };
+    const a = kiln.anchor(model, 'hand_left'); if (a) { model.updateMatrixWorld(true); result.handOnArm.anchorAfter = a.getWorldPosition(new THREE.Vector3()).toArray().map(r4); result.handOnArm.anchorBone = a.parent.name; }
+  }
+  if (B.head && k.parts.visor) {
+    reset(); const v0 = centroid(rest.visor), piv = B.head.getWorldPosition(new THREE.Vector3()).toArray();
+    B.head.rotation.z = 0.35; const v1 = centroid(skinned(model).visor), dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+    result.visorOnHead = { visorMoved: r4(dist(v0, v1)), visorToPivotBefore: r4(dist(v0, piv)), visorToPivotAfter: r4(dist(v1, piv)) };
+  }
+  for (const [n, a] of Object.entries(k.anchors)) result.anchors[n] = a.parent?.name;
+  // the runtime's joint API drives bones too (joint answers to the part name)
+  reset(); result.kilnMoveArmLeft = kiln.move(model, 'arm_left', 1); model.updateMatrixWorld(true); result.kilnMoveArmLeftAngle = r4(B.upper_arm_l ? B.upper_arm_l.rotation.z * 180 / Math.PI : NaN);
+  // before / after pictures: head and both arms
+  reset();
+  const before = [draw(model, { view: 'front', title: 'before (rest)' }), draw(model, { view: '3/4', title: 'before (rest)' })];
+  B.head && (B.head.rotation.z = 0.35); B.upper_arm_l && (B.upper_arm_l.rotation.z = 0.8); B.upper_arm_r && (B.upper_arm_r.rotation.x = -1.0); model.updateMatrixWorld(true);
+  const after = [draw(model, { view: 'front', title: 'after: head z +20, upper_arm_l z +46, upper_arm_r x -57' }), draw(model, { view: '3/4', title: 'after (same pose)' })];
+  pictures.headArms = sheet([...before, ...after], 2);
+  B.hand_l && (B.hand_l.rotation.z = 0.9); B.foot_l && (B.foot_l.rotation.x = 0.45); B.upper_leg_r && (B.upper_leg_r.rotation.x = -0.6); B.spine && (B.spine.rotation.z = 0.12);
+  B.forearm_l && (B.forearm_l.rotation.x = -1.4); B.lower_leg_l && (B.lower_leg_l.rotation.x = 1.4); B.forearm_r && (B.forearm_r.rotation.x = -1.57); B.lower_leg_r && (B.lower_leg_r.rotation.x = 1.57); model.updateMatrixWorld(true);   // elbows and knees bent (80 and 90 degrees), where the rig has them
+  pictures.fullPose = sheet([draw(model, { view: 'front', xray: true, title: 'every bone posed, skeleton' }), draw(model, { view: '3/4', title: '+ hand_l z, foot_l x, upper_leg_r x, spine z' }), draw(model, { view: 'side', title: 'every bone posed' })], 3);
+  return { result, pictures };
+};
+window.rigReady = true;
+</script>
+</body></html>

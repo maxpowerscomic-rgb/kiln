@@ -155,24 +155,40 @@ function drawHome() {
 }
 
 // ---------------------------------------------------------------- library sidebar
+const PROJECTS = { kiln: 'Kiln demos', unassigned: 'Other' };
+const PROJECT_ORDER = ['kiln', 'unassigned'];
+const projName = (k) => (st.projects || PROJECTS)[k] || k;
 function drawTree() {
   const row = (a) => {
     const r = a.report, j = jobFor(a.id), cls = running(j) || st.busy.has(a.id) ? 'busy' : !r ? 'none' : r.errors.length ? 'bad' : r.warnings.length ? 'warn' : '';
     return `<div class="asset ${a.id === st.current ? 'on' : ''}" data-id="${a.id}"><div class="dot ${cls}"></div><div class="nm">${esc(a.title)}</div><button class="more" data-more="${a.id}">⋯</button></div>`;
   };
-  const real = st.items.filter((a) => !a.test), tests = st.items.filter((a) => a.test);
+  // F-625: one collapsible section per project (the exemplars' project rule), folders inside it; tests last. Open/closed is remembered.
+  const groups = [...PROJECT_ORDER.map((k) => [k, projName(k), st.items.filter((a) => !a.test && (a.project || 'unassigned') === k)]),
+    ...[...new Set(st.items.filter((a) => !a.test && !PROJECT_ORDER.includes(a.project)).map((a) => a.project))].map((k) => [k, projName(k), st.items.filter((a) => !a.test && a.project === k)]),
+    ['_tests', 'Tests', st.items.filter((a) => a.test)]];
   let h = '';
-  for (const f of st.folders) h += `<div class="folder">${esc(f)}<button class="more" data-folder="${esc(f)}">⋯</button></div>` + real.filter((a) => a.folder === f).map(row).join('');
-  const loose = real.filter((a) => !a.folder || !st.folders.includes(a.folder));
-  if (loose.length) h += `<div class="folder">${st.folders.length ? 'Unfiled' : 'Items'}</div>` + loose.map(row).join('');
-  if (tests.length) h += `<div class="folder">Tests</div>` + tests.map(row).join('');
+  for (const [k, label, list] of groups) {
+    if (!list.length) continue;
+    const open = (localStorage['kiln.grp.' + k] ?? '0') === '1';
+    h += `<div class="grp ${open ? 'open' : ''}" data-grp="${esc(k)}"><span class="chev">${open ? '▾' : '▸'}</span>${esc(label)}<small>${list.length}</small></div>`;
+    if (!open) continue;
+    for (const f of st.folders) { const inF = list.filter((a) => a.folder === f); if (inF.length) h += `<div class="folder">${esc(f)}<button class="more" data-folder="${esc(f)}">⋯</button></div>` + inF.map(row).join(''); }
+    const loose = list.filter((a) => !a.folder || !st.folders.includes(a.folder));
+    if (loose.length && loose.length < list.length) h += `<div class="folder">Unfiled</div>`;
+    h += loose.map(row).join('');
+  }
+  const emptyFolders = st.folders.filter((f) => !st.items.some((a) => a.folder === f));
+  for (const f of emptyFolders) h += `<div class="folder">${esc(f)}<button class="more" data-folder="${esc(f)}">⋯</button></div>`;
   $('tree').innerHTML = h;
+  $('tree').querySelectorAll('[data-grp]').forEach((el) => (el.onclick = () => { const k = 'kiln.grp.' + el.dataset.grp; localStorage[k] = el.classList.contains('open') ? '0' : '1'; drawTree(); }));
   $('tree').querySelectorAll('.asset').forEach((el) => (el.onclick = (e) => {
     const id = el.dataset.id; if (!e.target.dataset.more) return go(id);
     const a = item(id), r = e.target.getBoundingClientRect();
     menu(r.left, r.bottom + 4, [
       { text: 'Rename…', run: () => renameItem(id) },
-      { label: 'Move to' }, ...st.folders.filter((f) => f !== a.folder).map((f) => ({ text: f, run: () => api('/api/item/move', { id, folder: f }) })),
+      { label: 'Move to group' }, ...Object.keys(st.projects || PROJECTS).filter((k) => k !== (a.project || 'unassigned')).map((k) => ({ text: projName(k), run: () => api('/api/item/project', { id, project: k }) })),
+      ...(st.folders.length || a.folder ? [{ label: 'Move to folder' }] : []), ...st.folders.filter((f) => f !== a.folder).map((f) => ({ text: f, run: () => api('/api/item/move', { id, folder: f }) })),
       ...(a.folder ? [{ text: 'No folder', run: () => api('/api/item/move', { id, folder: null }) }] : []),
       { text: 'New folder…', run: async () => { const f = await dialog({ title: 'New folder', value: '', ok: 'Create' }); if (f) api('/api/item/move', { id, folder: f }); } },
       '-', { text: 'Delete…', run: () => deleteItem(id) },
@@ -202,7 +218,8 @@ async function route() {
   const m = location.hash.match(/^#\/item\/(.+)$/), id = m && item(m[1]) ? m[1] : null;
   const changed = id !== st.current;
   st.current = id; $('home').hidden = !!id; $('item').hidden = !id; document.body.classList.toggle('at-home', !id);
-  if (changed) { st.viewN = null; st.compareN = null; st.buildError = null; stopReplay(); closePop(); }
+  if (changed) { st.viewN = null; st.compareN = null; st.buildError = null; stopReplay(); closePop(); st.following = []; stage.follow([]); }
+  if (changed && id) { const a = item(id); localStorage['kiln.grp.' + (a.test ? '_tests' : a.project || 'unassigned')] = '1'; }   // the open item's group is shown open
   drawTree();
   if (!id) return drawHome();
   if (changed) await loadStage(false);
@@ -339,21 +356,29 @@ const fmtTok = (n) => (n >= 1e6 ? (n / 1e6).toFixed(2) + 'M' : n >= 1e3 ? Math.r
 const usageLine = (u, cost) => [u && u.local ? `${fmtTok(u.local)} local tokens (free)` : '', u && u.input + u.cacheWrite + u.cacheRead + u.output ? `${fmtTok(u.input + u.cacheWrite)} new · ${fmtTok(u.cacheRead)} re-read · ${fmtTok(u.output)} written${cost ? ` · ≈ $${cost.toFixed(2)} at API prices` : ''}` : ''].filter(Boolean).join(' · ');
 const modelName = (id) => (st.models.find((m) => m[0] === id) || [0, id])[1];
 const clock = (ms) => { const s = Math.round(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
-/** Same sum as the server's, recomputed here so the bar moves between events. */
+/** Seconds left in an active stage: the server's rule (server/agent.js stageLeft). Past its estimate, from past jobs whose stage ran at least this long. */
+function stageLeft(x, el) {
+  if (el < x.expect) return Math.max(x.expect * 0.08, x.expect - el);
+  const longer = (x.hist || []).filter((v) => v > el);
+  return Math.max(30, longer.length ? longer[Math.floor(longer.length / 2)] - el : el * 0.5);
+}
+/** Same sum as the server's, recomputed here so the bar moves between events. `over`: the active stage has run past its estimate. */
 function progressOf(j) {
-  let done = 0, total = 0, left = 0;
+  let done = 0, total = 0, left = 0, over = false;
   for (const x of j.stages || []) {
     if (x.state === 'skipped') continue;
     const w = x.expect * (x.maybe && x.state === 'pending' ? 0.6 : 1); total += w;
     if (x.state === 'done') done += w;
-    else if (x.state === 'active') { const el = (Date.now() - x.started) / 1000; done += w * Math.min(0.95, el / x.expect); left += Math.max(x.expect * 0.08, x.expect - el); }
+    else if (x.state === 'active') { const el = (Date.now() - x.started) / 1000; done += w * Math.min(0.95, el / x.expect); left += stageLeft(x, el); over ||= el >= x.expect; }
     else left += w;
   }
-  return { fraction: j.ended ? 1 : Math.min(0.99, done / (total || 1)), secondsLeft: j.ended ? 0 : Math.round(left) };
+  return { fraction: j.ended ? 1 : Math.min(0.99, done / (total || 1)), secondsLeft: j.ended ? 0 : Math.round(left), over };
 }
+const mins = (s) => (s > 75 ? `${Math.round(s / 60)} min` : 'a minute');
 function jobHead(j) {
   const pr = progressOf(j), waiting = j.status === 'awaiting';
-  const eta = j.ended ? '' : waiting ? 'waiting for you' : pr.secondsLeft > 75 ? `about ${Math.round(pr.secondsLeft / 60)} min left` : 'under a minute left';
+  // F-622: an honest estimate. Past the stage's usual time it says so and re-estimates from the time spent.
+  const eta = j.ended ? '' : waiting ? 'waiting for you' : pr.over ? `taking longer than usual · ~${mins(pr.secondsLeft)} more` : pr.secondsLeft > 75 ? `about ${mins(pr.secondsLeft)} left` : 'under a minute left';
   return { pct: Math.round(pr.fraction * 100), text: `${clock((j.ended || Date.now()) - j.started)}${eta ? ' · ' + eta : ''}${j.reviews.length ? ' · score ' + j.reviews.map((r) => r.score).join(' → ') : ''}${j.version ? ' · saved as v' + j.version : ''}` };
 }
 /** Claude Code-style thinking line: a live title that changes with what the model is thinking about; click to show or hide the full stream. */
@@ -364,8 +389,30 @@ function thinkRow(j) {
   return `<div class="think ${live ? 'live' : ''}" id="jThink" title="${st.thinkOpen ? 'Hide' : 'Show'} the thinking"><span class="tk">✻</span><span class="tt" id="jThinkT">${esc(k.title)}${live ? '…' : ''}</span><span class="chev">${st.thinkOpen ? '▾' : '▸'}</span></div>`
     + (st.thinkOpen ? `<div class="thinkbody" id="jThinkB">${esc(k.text)}</div>` : '');
 }
+/**
+ * F-620 follow the builder: the parts named by the builder's newest thinking title, note or edit get a faint outline on
+ * the stage. An edit counts the part names quoted in its new code; a title or note is matched as fixes are (partsInFix).
+ * The outline stays on those parts until a newer line names others, and goes when the stage changes, the job waits for
+ * you or ends. Nothing is outlined when nothing names a part.
+ */
+const followKey = {};
+function followBuilder() {
+  const a = item(), j = a && jobFor(a.id), live = running(j) && j.status !== 'awaiting' && !st.viewN && !st.replay;
+  if (!live) { if (st.following?.length) { st.following = []; stage.follow([]); } return; }
+  const names = stage.partNames(), stageKey = j.stages?.find((x) => x.state === 'active')?.key || '';
+  const k = thinkOf(j), note = [...j.log].reverse().find((l) => l.kind === 'builder');
+  if (k?.title && followKey[j.jobId]?.title !== k.title) followKey[j.jobId] = { title: k.title, t: Date.now() };
+  const quoted = (text) => names.filter((n) => new RegExp(`['"\`]${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}['"\`]`).test(text));
+  const sources = [k?.title && { t: followKey[j.jobId]?.t || 0, hit: () => partsInFix(k.title, names) }, note && { t: note.t, hit: () => partsInFix(note.text.split('\n')[0], names) },
+    j.lastEdit && { t: j.lastEdit.t, hit: () => quoted(j.lastEdit.text) }].filter(Boolean).sort((x, y) => y.t - x.t);
+  const prev = st.followFor === j.jobId + '/' + stageKey ? st.following || [] : [];
+  let want = prev;
+  for (const s of sources) { const h = s.hit(); if (h.length) { want = h.length > 8 ? prev : h; break; } }   // a line naming most of the model is not a focus
+  st.followFor = j.jobId + '/' + stageKey;
+  if (want.join() !== (st.following || []).join()) { st.following = want; stage.follow(want); }
+}
 function updateThink(t) {
-  st.think[t.jobId] = t;
+  st.think[t.jobId] = t; followBuilder();
   const j = st.current && jobFor(st.current); if (!j || j.jobId !== t.jobId) return;
   if (!$('jThink')) return drawDock();
   $('jThinkT').textContent = t.title + (running(j) && j.status !== 'awaiting' ? '…' : '');
@@ -450,11 +497,13 @@ function drawDock() {
       ${thinkRow(j)}
       ${openNow ? `<div class="steps">${steps}</div>${lines.filter((l) => l.kind === 'error').slice(-2).map((l) => `<div class="hint err1">${esc(l.text)}</div>`).join('')}
         <div class="hint tok">${[usageLine(j.usage, j.cost), `${modelName(j.models.builder)} builds${j.rounds ? ', ' + modelName(j.models.critic) + ' reviews' : ''}`, j.builds ? `${j.builds} build${j.builds > 1 ? 's' : ''}` : '', j.handoffs?.length ? 'handed to Claude: ' + [...new Set(j.handoffs)].join(', ') : ''].filter(Boolean).join(' · ')}</div>`
-      : `<div class="hint one">${j.ended ? esc((j.summary || j.error || '').split('\n').filter((l) => l.trim() && !/^\s*(STEP|DONE)\s+\d+/i.test(l)).join(' ')) : j.status === 'awaiting' ? 'Paused until you answer the review below.' : esc(active ? active.label : '')}</div>`}</div>`;
+      : `${j.ended ? changesHtml(j.reviews.find((r) => r.final)?.changes) : ''}<div class="hint one">${j.ended ? esc((j.summary || j.error || '').split('\n').filter((l) => l.trim() && !/^\s*(STEP|DONE)\s+\d+/i.test(l)).join(' ')) : j.status === 'awaiting' ? 'Paused until you answer the review below.' : esc(active ? active.label : '')}</div>`}</div>`;
     if (j.awaiting) {
       const r = j.awaiting.review;
       h += `<div class="dockcard decide"><div class="head"><b>Review ${j.awaiting.round}: ${r.score} / 100</b><span class="hint clamp" title="${esc(r.summary)}">${esc(r.summary)}</span></div>
         <div class="fixes2">${r.fixes.map((f, i) => `<label class="fix" title="${esc(f)}"><input type="checkbox" checked data-fix="${i}"><span class="clamp">${esc(f)}</span></label>`).join('')}</div>
+        ${a.refs.length ? `<div class="drefs"><div class="hint">References for the next revision</div><div class="drow">${a.refs.map((f) => `<label class="dref" title="${esc(f.file)}"><span class="pic" style="background-image:url('${f.url}')"></span><input type="checkbox" checked data-dref="${esc(f.file)}"><span class="sw"></span></label>`).join('')}</div>
+          <div class="seg" id="dRefMode">${[['stick', 'Stick to the references', 'The builder treats the pictures as the target and corrects differences'], ['balanced', 'Balanced', 'Proportions and identity from the references, details its own (as before)'], ['own', 'Use your own judgement', 'The pictures are not shown again; it works from the written goal and the review']].map(([k, t, tip]) => `<button class="${k === 'balanced' ? 'on' : ''}" data-rmode="${k}" title="${esc(tip)}">${t}</button>`).join('')}</div></div>` : ''}
         <div class="acts"><input type="text" id="dNote" placeholder="Add your own instruction (optional)"><button class="btn" id="dAccept">Accept as it is</button><button class="btn primary" id="dApprove" data-key="${j.jobId}:${j.awaiting.round}">Approve ticked fixes</button></div>
         <div class="hint" style="margin-top:6px">Or tick fixes and add your own in the Review panel on the right, then press Apply there.</div></div>`;
     }
@@ -478,7 +527,8 @@ function drawDock() {
   dock.querySelectorAll('.decide .fix').forEach((el, i) => { const hitNames = partsInFix(j?.awaiting?.review?.fixes?.[i] || '', stage.partNames()); el.onmouseenter = () => stage.highlight(hitNames); el.onmouseleave = () => stage.highlight(null); });
   dock.querySelectorAll('.clamp').forEach((el) => (el.onclick = (e) => { if (e.target.tagName !== 'INPUT') { el.classList.toggle('full'); if (el.closest('label')) e.preventDefault(); } }));
   if ($('dApprove')) {
-    const send = (action) => api('/api/job/decision', { jobId: j.jobId, action, note: $('dNote').value.trim(), fixes: [...dock.querySelectorAll('[data-fix]')].filter((c) => c.checked).map((c) => j.awaiting.review.fixes[+c.dataset.fix]) });
+    dock.querySelectorAll('[data-rmode]').forEach((b) => (b.onclick = () => { dock.querySelectorAll('[data-rmode]').forEach((x) => x.classList.toggle('on', x === b)); dock.querySelectorAll('.dref').forEach((x) => x.classList.toggle('dim', b.dataset.rmode === 'own')); }));
+    const send = (action) => api('/api/job/decision', { jobId: j.jobId, action, note: $('dNote').value.trim(), fixes: [...dock.querySelectorAll('[data-fix]')].filter((c) => c.checked).map((c) => j.awaiting.review.fixes[+c.dataset.fix]), ...refDecision() });
     $('dApprove').onclick = () => { send('revise'); $('dApprove').dataset.key = ''; }; $('dAccept').onclick = () => { send('accept'); $('dApprove').dataset.key = ''; };
   }
   if ($('rpSlider')) {
@@ -494,6 +544,8 @@ function drawDock() {
     $('eSend').onclick = () => sendEdit($('eText').value.trim(), $('eNotes')?.checked);
   }
 }
+/** F-626: the reference choice on the decision card (nothing when the item has no references). */
+const refDecision = () => (document.querySelector('[data-rmode]') ? { refMode: document.querySelector('[data-rmode].on')?.dataset.rmode || 'balanced', refsOff: [...document.querySelectorAll('[data-dref]')].filter((c) => !c.checked).map((c) => c.dataset.dref) } : {});
 async function sendEdit(prompt, useNotes) {
   const a = item(), open = a.notes.filter((n) => !n.done).length;
   if (!prompt && !(useNotes && open)) return $('eText')?.focus();
@@ -520,6 +572,18 @@ function partsInFix(text, names) {
 // ---------------------------------------------------------------- right panel
 const FX_FIELDS = [['size', 'Size', 0.02, 1, 0.01], ['intensity', 'Intensity', 0, 3, 0.05], ['rate', 'Speed', 0, 3, 0.05], ['random', 'Randomness', 0, 2, 0.05], ['count', 'Particles', 0, 60, 1]];
 const FX_DEFAULT = { intensity: 1, rate: 1, random: 1 };
+/** The read-only lessons panel (GET /api/lessons, docs/lessons.md): the set in use, this item's last set, and the lessons by state. */
+function lessonsHtml(a) {
+  const L = st.lessons; if (!L) return '';
+  const row = (k, v) => `<div class="rowl"><span>${k}</span><small>${esc(String(v))}</small></div>`, used = L.byAsset?.[a.id];
+  const list = (ls) => ls.map((l) => `<div class="rowl"><span>${esc(l.id)}</span><small>${esc(l.scope.level)} · ${esc(l.codes.join(', '))}</small></div>`).join('');
+  return row('Set in use', L.currentSet) + row('This item last used', used ? `${used.lessonSet}${used.lessonIds ? ' (' + used.lessonIds.length + ' lessons)' : ''}` : 'no recorded job')
+    + (L.due?.length ? `<div class="msg warn">! Due for review: ${L.due.map((d) => esc(`${d.id} ${d.overdue ? 'overdue since' : 'by'} ${d.reviewBy}`)).join(', ')} (still in use; kiln lessons approve or retire)</div>` : '') + row('Active', L.active.length) + row('On probation', L.probation.length) + row('Awaiting approval', L.candidates.length) + row('Retired or rejected', L.retired.length)
+    + (L.candidates.length ? `<p class="hint" style="margin:6px 0 2px">Candidates (approve with kiln lessons approve &lt;id&gt; --by=owner):</p>` + list(L.candidates) : '')
+    + `<p class="hint" style="margin:6px 0 0">Read only. The full report: node bin/kiln.js lessons report.</p>`;
+}
+/** F-621: the judge's list of what changed between the draft and the revision (fixed, improved, worse). */
+const changesHtml = (ch) => (ch?.length ? `<div class="hint" style="margin:8px 0 4px">Draft → revision</div>${ch.map((x) => `<div class="msg ${x.kind === 'worse' ? 'bad' : ''}"><b>${esc(x.kind)}</b>: ${esc(x.what)}</div>`).join('')}` : '');
 const sec = (key, title, html, open = true) => (html ? `<details class="sec" data-k="${key}" ${(localStorage['kiln.sec.' + key] ?? (open ? '1' : '0')) === '1' ? 'open' : ''}><summary>${title}</summary>${html}</details>` : '');
 function drawItem() {
   const a = item(); if (!a) return;
@@ -540,7 +604,7 @@ function drawItem() {
       <p class="hint" style="margin:6px 0 0">Versions save themselves: whole numbers are results you were shown, drafts are the builder's work before a review.</p>` : '<p class="hint">The first result is saved as version 1 automatically.</p>')}
     ${sec('export', 'Export', `<div class="exports"><a class="btn" href="/api/download?${q}&kind=glb" download>Download .glb model</a><a class="btn" href="/api/download?${q}&kind=code" download>Download code</a></div>
       <p class="hint" style="margin:6px 0 0">GLB opens in game engines, Blender and web viewers.${fx.length ? ' Moving effects also need <code>src/fx/runtime.js</code> in the game.' : ''}</p>`)}
-    ${sec('review', 'Kiln review', c ? `<div class="score"><b style="color:${c.score >= 90 ? 'var(--good)' : c.score >= 75 ? 'var(--warn)' : 'var(--bad)'}">${c.score}</b><span class="hint">/ 100${c.rescored === false ? ' · revised afterwards, not re-scored' : ''}</span></div><p class="vernote">${esc(c.summary)}</p>${c.capped ? `<p class="hint" style="margin:0 0 6px">Score ${esc(c.capped)}.</p>` : ''}${c.holding_back?.length ? `<div class="hint" style="margin:8px 0 4px">Holding it back from 100</div>${c.holding_back.map((h) => `<div class="rowl"><span>${esc(h.what)}</span><small>+${h.points}</small></div>`).join('')}` : ''}${c.weak?.length ? `<div class="hint" style="margin:8px 0 4px">Weak parts</div>${c.weak.map((w) => `<div class="msg warn"><b>${esc(w.part)}</b>: ${esc(w.why)}</div>`).join('')}` : ''}${c.followup?.length ? `<div class="hint" style="margin:8px 0 4px">Follow-up on the last review</div>${c.followup.map((f) => `<div class="msg ${f.status === 'fixed' ? '' : f.status === 'partly' ? 'warn' : 'bad'}"><b>${esc(f.what)}</b>: ${esc(f.status.replace('_', ' '))}${f.why ? '. ' + esc(f.why) : ''}${f.diagnosis ? `<br><small>Blocker (${esc(f.diagnosis.replace('_', ' '))}): ${esc(f.discrepancy)}</small>` : ''}</div>`).join('')}` : ''}<div class="hint" style="margin:8px 0 4px">Fixes</div>${c.parts ? `<div class="grades">${Object.entries(c.parts).sort((x, y) => x[1] - y[1]).map(([n, g]) => `<span class="grade g${g}" data-gpart="${esc(n)}" title="${esc(n)}: ${g} of 5">${esc(n)} ${g}</span>`).join('')}</div>` : ''}<div class="fixlist">${(c.fixes || []).map((f, i) => `<label class="fix"><input type="checkbox" checked data-rfix="${i}"><span>${esc(f)}</span></label>`).join('')}${own.map((f, i) => `<label class="fix own"><input type="checkbox" ${f.on ? 'checked' : ''} data-xfix="${i}"><span>${esc(f.text)} <em>yours</em></span><button class="x" data-xdel="${i}" title="Remove">×</button></label>`).join('')}</div>
+    ${sec('review', 'Kiln review', c ? `<div class="score"><b style="color:${c.score >= 90 ? 'var(--good)' : c.score >= 75 ? 'var(--warn)' : 'var(--bad)'}">${c.score}</b><span class="hint">/ 100${c.rescored === false ? ' · revised afterwards, not re-scored' : ''}</span></div><p class="vernote">${esc(c.summary)}</p>${changesHtml(c.changes)}${c.capped ? `<p class="hint" style="margin:0 0 6px">Score ${esc(c.capped)}.</p>` : ''}${c.holding_back?.length ? `<div class="hint" style="margin:8px 0 4px">Holding it back from 100</div>${c.holding_back.map((h) => `<div class="rowl"><span>${esc(h.what)}</span><small>+${h.points}</small></div>`).join('')}` : ''}${c.weak?.length ? `<div class="hint" style="margin:8px 0 4px">Weak parts</div>${c.weak.map((w) => `<div class="msg warn"><b>${esc(w.part)}</b>: ${esc(w.why)}</div>`).join('')}` : ''}${c.followup?.length ? `<div class="hint" style="margin:8px 0 4px">Follow-up on the last review</div>${c.followup.map((f) => `<div class="msg ${f.status === 'fixed' ? '' : f.status === 'partly' ? 'warn' : 'bad'}"><b>${esc(f.what)}</b>: ${esc(f.status.replace('_', ' '))}${f.why ? '. ' + esc(f.why) : ''}${f.diagnosis ? `<br><small>Blocker (${esc(f.diagnosis.replace('_', ' '))}): ${esc(f.discrepancy)}</small>` : ''}</div>`).join('')}` : ''}<div class="hint" style="margin:8px 0 4px">Fixes</div>${c.parts ? `<div class="grades">${Object.entries(c.parts).sort((x, y) => x[1] - y[1]).map(([n, g]) => `<span class="grade g${g}" data-gpart="${esc(n)}" title="${esc(n)}: ${g} of 5">${esc(n)} ${g}</span>`).join('')}</div>` : ''}<div class="fixlist">${(c.fixes || []).map((f, i) => `<label class="fix"><input type="checkbox" checked data-rfix="${i}"><span>${esc(f)}</span></label>`).join('')}${own.map((f, i) => `<label class="fix own"><input type="checkbox" ${f.on ? 'checked' : ''} data-xfix="${i}"><span>${esc(f.text)} <em>yours</em></span><button class="x" data-xdel="${i}" title="Remove">×</button></label>`).join('')}</div>
       <div class="addfix"><input type="text" id="rOwn" placeholder="Add your own change, e.g. give it a wide grinning mouth"><button class="btn small" id="rOwnAdd">Add</button></div>
       <button class="btn primary wide" id="rApply" ${(running(jobFor(a.id)) && !jobFor(a.id)?.awaiting) || cur ? 'disabled' : ''}>Apply selected fixes → next version</button><button class="btn small" id="rNow" style="margin-top:6px">Score it again now</button>` : r && !cur ? '<p class="hint">Not reviewed yet.</p><button class="btn small" id="rNow">Score it now</button>' : '')}
     ${sec('match', 'Match to reference', r?.match ? `<div class="score"><b>${r.match.score}</b><span class="hint">/ 100 · outline overlap ${Object.entries(r.match.views).map(([k, v]) => `${k} ${v}%`).join(', ')} · ${r.match.triRatio}× the triangles</span></div>` : '')}
@@ -553,7 +617,8 @@ function drawItem() {
     ${sec('usage', 'Usage', u ? `<div class="rowl"><span>Requests</span><small>${u.jobs} · ${clock(u.seconds * 1000)} of agent time</small></div><div class="rowl"><span>Tokens</span><small>${fmtTok(u.tokens)} in total</small></div>
       <div class="rowl"><span>New input</span><small>${fmtTok(u.input + u.cacheWrite)}</small></div><div class="rowl"><span>Re-read (cached)</span><small>${fmtTok(u.cacheRead)}</small></div><div class="rowl"><span>Written</span><small>${fmtTok(u.output)}</small></div>
       <div class="rowl"><span>Cost at API prices</span><small>≈ $${u.costUsd.toFixed(2)}</small></div><p class="hint" style="margin:6px 0 0">The dollar figure is what these tokens would cost through the paid API. On a Claude subscription you are not billed it; the tokens count toward your plan's usage limits.</p>` : '', false)}
-    ${sec('refs', 'References', a.refs.length ? `<div class="mini">${a.refs.map((f) => `<a class="refthumb" href="${f.url}" target="_blank" style="background-image:url('${f.url}')" title="${esc(f.file)}"></a>`).join('')}</div>` : '')}
+    ${sec('lessons', 'Lessons', lessonsHtml(a), false)}
+    ${sec('refs', 'References', a.refs.length ? `<div class="mini">${a.refs.map((f) => `<a class="refthumb" href="${f.url}" target="_blank" style="background-image:url('${f.url}')" title="${esc(f.file)}"><button class="x" data-rmref="${esc(f.file)}" title="Remove this picture">×</button></a>`).join('')}</div>` : '')}
     ${sec('options', 'Options', optsFor(a).length ? optionControls(optsFor(a)) + `<div class="exports"><button class="btn small" id="optVariants">Variants</button></div><p class="hint" style="margin:6px 0 0">Options are part of the item's code, so changing one costs no AI, and each change is saved as a version. Click a part in the 3D view to see pictures of its choices.</p>` : '')}
     ${sec('states', 'States', a.contract?.states?.length ? `<div class="chips">${[{ state: '', label: 'default' }, ...a.contract.states].map((s) => `<button class="chip ${(st.stateName?.[a.id] || '') === s.state ? 'on' : ''}" data-state="${esc(s.state)}">${esc(s.label)}</button>`).join('')}</div><p class="hint" style="margin:6px 0 0">A state is a named preset a game can switch to with one call: lights, moving parts, spin, or a different shape.</p>` : '')}
     ${sec('parts', 'Parts', r ? r.partList.map((p) => `<div class="rowl prow" data-part="${esc(p.name)}"><span>${esc(p.name)}</span><small>${p.swatch}${p.detail ? ' · ' + p.detail : ''}${p.finish && p.finish !== 'standard' ? ' · ' + p.finish : ''} · ${p.tris}</small>${p.joint || optsFor(a, p.name).length ? `<div class="badges">${p.joint ? `<i class="badge">${p.joint}</i>` : ''}${optsFor(a, p.name).length ? `<i class="badge">${optsFor(a, p.name).length} option${optsFor(a, p.name).length > 1 ? 's' : ''}</i>` : ''}</div>` : ''}</div>`).join('') : '')}
@@ -581,12 +646,16 @@ function drawItem() {
       const picked = boxes.filter((b) => b.checked && b.dataset.rfix !== undefined).map((b) => c.fixes[+b.dataset.rfix]), mine = boxes.filter((b) => b.checked && b.dataset.xfix !== undefined).map((b) => own[+b.dataset.xfix].text);
       if (!picked.length && !mine.length) return;
       const waiting = jobFor(a.id);
-      if (waiting?.awaiting) { api('/api/job/decision', { jobId: waiting.jobId, action: 'revise', fixes: [...picked, ...mine], note: '' }); st.ownFixes[a.id] = []; setStatus('sent to the builder'); return; }
+      if (waiting?.awaiting) { api('/api/job/decision', { jobId: waiting.jobId, action: 'revise', fixes: [...picked, ...mine], note: '', ...refDecision() }); st.ownFixes[a.id] = []; setStatus('sent to the builder'); return; }
       sendEdit([picked.length ? `Apply these review fixes:\n- ${picked.join('\n- ')}` : '', mine.length ? `Also make these changes the user asked for:\n- ${mine.join('\n- ')}` : ''].filter(Boolean).join('\n\n'), false);
       st.ownFixes[a.id] = [];
     };
   }
   if ($('rNow')) { $('rNow').disabled = running(jobFor(a.id)); $('rNow').onclick = async () => { $('rNow').disabled = true; try { const job = await api('/api/review', { id: a.id }); st.jobs[job.jobId] = job; st.dismissed.delete(job.jobId); drawDock(); } catch (e) { $('rNow').disabled = false; await dialog({ title: 'Could not review', text: e.message }); } }; }
+  $('side').querySelectorAll('[data-rmref]').forEach((b) => (b.onclick = async (e) => {
+    e.preventDefault(); e.stopPropagation();
+    if (await dialog({ title: 'Remove this reference picture?', text: `${b.dataset.rmref} moves to Kiln's .trash folder. The builder and the reviewer will not see it again.`, ok: 'Remove', danger: true })) await api('/api/refs/remove', { id: a.id, file: b.dataset.rmref }).catch((err) => dialog({ title: 'Could not remove', text: err.message }));
+  }));
   if ($('nSend')) $('nSend').onclick = () => sendEdit('', true);
   if ($('nClear')) $('nClear').onclick = (e) => { e.preventDefault(); api('/api/notes', { id: a.id, op: 'clearDone' }); };
   $('side').querySelectorAll('[data-part]').forEach((el) => { el.onmouseenter = () => stage.highlight(el.dataset.part); el.onmouseleave = () => stage.highlight(null); });
@@ -672,7 +741,8 @@ $('popSave').onclick = async () => { const text = $('popText').value.trim(), p =
 
 // ---------------------------------------------------------------- live updates
 async function refresh() {
-  const s = await api('/api/state'); st.items = s.items; st.folders = s.folders; st.styles = s.styles || []; st.batches = s.batches || []; st.models = s.models || []; st.efforts = s.efforts || []; st.config = s.config || {};
+  if (!st.lessons) api('/api/lessons').then((l) => { st.lessons = l; }).catch(() => {});   // lessons panel data, fetched once
+  const s = await api('/api/state'); st.items = s.items; st.folders = s.folders; st.projects = s.projects || null; st.styles = s.styles || []; st.batches = s.batches || []; st.models = s.models || []; st.efforts = s.efforts || []; st.config = s.config || {};
   const live = new Set((s.jobs || []).map((j) => j.jobId));
   for (const j of s.jobs || []) st.jobs[j.jobId] = j;
   // A job the server no longer knows about was lost when the app server restarted: say so instead of freezing.
@@ -685,7 +755,7 @@ if (import.meta.hot) {
   import.meta.hot.on('kiln:state', (s) => { st.items = s.items; st.folders = s.folders; redraw(); });
   import.meta.hot.on('kiln:think', updateThink);
   import.meta.hot.on('kiln:replayvideo', onReplayVideo);
-  import.meta.hot.on('kiln:job', (j) => { const was = st.jobs[j.jobId]; st.jobs[j.jobId] = j; if (j.id === st.current) { if (j.ended && !was?.ended) setStatus(j.status === 'done' ? `version ${j.version ?? ''} ready` : j.label.toLowerCase()); drawDock(); } if (!was || was.status !== j.status) { drawTree(); if (!st.current) drawHome(); } });
+  import.meta.hot.on('kiln:job', (j) => { const was = st.jobs[j.jobId]; st.jobs[j.jobId] = j; if (j.id === st.current) { followBuilder(); if (j.ended && !was?.ended) setStatus(j.status === 'done' ? `version ${j.version ?? ''} ready` : j.label.toLowerCase()); drawDock(); } if (!was || was.status !== j.status) { drawTree(); if (!st.current) drawHome(); } });
   import.meta.hot.on('kiln:building', ({ name }) => { st.busy.add(name); drawTree(); if (name === st.current) setStatus('rebuilding…'); });
   import.meta.hot.on('kiln:built', async ({ name, ok, log, fromJob }) => {
     st.busy.delete(name); await refresh(); drawTree();

@@ -1,0 +1,41 @@
+{
+  "_comment": "Stage 6 (docs/lessons.md): sha256 of the builder-lesson path and its data. Re-record only with a byte-identical proof of the prompts it produces (test/prompt-freeze.test.js, test/lessons.test.js). Re-recorded twice in stage 6, each time with that proof: for the expiry fix (expiry warns instead of changing the prompt), and for the review fixes (pinned set texts, the frozen v1 fallback lessons/v1-frozen.txt, job-keyed records); readLessons, inScope, effectiveStatus, frozenV1 and the frozen file were added then. Stage 7 added the two changed call sites (originals pinned in test/fixtures/lessons/) and server/first-drafts.js firstDraftExtras, briefExtras, takeBrief and partsOn, with a proof that every prompt is unchanged when the parts are off. After the stage 7 review: firstDraftExtras and takeBrief (size cap on the stored structured brief) re-recorded (project from batch or folder; unassigned sees only open projects) with the off-identity proof; the rescue call site added (original pinned); latestSet and setName added.",
+  "hashes": {
+    "server/agent.js#reviewLessons": "cb8456ad3eaaf39b9475a59213fa154d01bd2b50c51cb55d61d91d60d63fa150",
+    "server/lesson-prompt.js#builderLessons": "29dc6a737210d22142dd83dd2450ea05e1a94866f9c409c337cdd91f642f1742",
+    "src/lessons.js#renderSet": "213fa98fb956d0a92a685968e20621eb8a484f254c15737ffdfa6a4aad56ff13",
+    "src/lessons.js#selectLessons": "933c1b2f75133219b09305ec503604ea2284892453fd09ef040fe4aefcc64695",
+    "lessons/sets/v1.json": "267aace73d133eb787a143f71b4359028040a9a0b17f64ec9fd583c1b52e6ae0",
+    "src/lessons.js#readLessons": "c3fbd9f329fb3d34f3aab6e69f211b82c405784b6413e315be065db0d1f43746",
+    "src/lessons.js#inScope": "237308aab4f2c6b63903b463f7a717cadb5b63643a1e6c85b4de2d8a885ffa40",
+    "src/lessons.js#effectiveStatus": "310962d93d11a343b3610237b39793e1a80d8f5037ac1d16f0dcfaba554bd17f",
+    "src/lessons.js#frozenV1": "b89953d0af15cda999ebc976611939400fb8f2aba352c61447d6b3f61adcf7e6",
+    "lessons/v1-frozen.txt": "66e1e86e476b3cd2602c5dc4059e8112c5b4beb063f50a3314edcfc45004434f",
+    "server/agent.js#call-builder-1": "33c2b0b669a8a45f936cf136ec0eef7b57501e5ffef7189f5831226e8aece7d0",
+    "server/agent.js#call-runClaude-5": "a40ffdfe09f12ee6d977f162667b58c68428c3d2c9129aaaf85b673b0359bb1c",
+    "server/first-drafts.js#firstDraftExtras": "25a545cd7c8c50d59a927929a7e20090f0f6bb4927e571b11f36f987dfc5ec19",
+    "server/first-drafts.js#briefExtras": "3ec0f996d31c561002ab7a20bbdddadf733b13c72e34be0af9cd84ce0e45edf3",
+    "server/first-drafts.js#takeBrief": "6b505d52937d6e7fa5f22c4b5932e58cd243e6f93e7723afa48aadf922b3fb36",
+    "server/first-drafts.js#partsOn": "cce970ed91af1c2cc522e4dff994eeb774843f4473f0e33a9e4b3a4dc82a2513",
+    "server/agent.js#call-claudeBuilder-2": "36d9cbc5932906d8f942afaafcf90ea9bc4b85ad374b6d2f47d11f309f938889",
+    "src/lessons.js#latestSet": "90da01465f2edb183b0c91c4c58715225cdd82970ca545eaea692c627dab7131",
+    "src/lessons.js#setName": "b30a1e93bfc59e46cb051ae239fd5f8b391e8fb5241b6f0789bf996153d007ac"
+  },
+  "exceptions": {
+    "CHEATSHEET.md": {
+      "date": "2026-12-10",
+      "hash": "e191d54644bc69295a93245e687be8c09712eab09cfa432a0183dcd81731ffea",
+      "note": "owner-approved 2026-12-10: new features added to the cheat sheet"
+    },
+    "server/agent.js#judgePrompt": {
+      "date": "2026-12-10",
+      "hash": "88af67d29a4d55a86523a016f776fa79fea6a80b0080d51aed475b7f5a45f9f5",
+      "note": "owner-approved 2026-12-10 (F-621): the judge also lists what changed between draft and revision; its score wording is unchanged"
+    },
+    "server/agent.js#refText": {
+      "date": "2026-12-10",
+      "hash": "482e8c78c9f09dfa157568d8f1b64108e2a316eb8e2f2fcd43d5cc8988054436",
+      "note": "owner-approved 2026-12-10 (F-626): the reference choice at review (stick / balanced / own judgement, pictures on or off); with no choice or Balanced with every picture on, the text is byte-identical to before"
+    }
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "_comment": "errors and warnings of check(built) for the five golden assets, recorded from the code at commit 537ae07 before stage 3. They must not change.",
+  "barrel": {
+    "errors": [],
+    "warnings": [
+      "no options: export 2 to 6 `options` (a part style, a size, the main colour) so variants and per-part choices work"
+    ]
+  },
+  "goblin": {
+    "errors": [],
+    "warnings": [
+      "no options: export 2 to 6 `options` (a part style, a size, the main colour) so variants and per-part choices work"
+    ]
+  },
+  "wedge": {
+    "errors": [],
+    "warnings": [
+      "body_shell: 12 sliver triangles",
+      "wheel_front_left_rim: 38 sliver triangles",
+      "wheel_front_right_rim: 38 sliver triangles",
+      "wheel_rear_left_rim: 38 sliver triangles",
+      "wheel_rear_right_rim: 38 sliver triangles"
+    ]
+  },
+  "rr_rock_spire": {
+    "errors": [],
+    "warnings": [
+      "no options: export 2 to 6 `options` (a part style, a size, the main colour) so variants and per-part choices work"
+    ]
+  },
+  "tb_buddy": {
+    "errors": [],
+    "warnings": []
+  }
+}

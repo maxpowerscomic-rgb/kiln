@@ -1,0 +1,41 @@
+{
+  "id": "weapon_mage_staff",
+  "class": "weapon_tool",
+  "prompt": "A mage's wooden staff: a long shaft with a leather grip, a metal collar and a claw at the top holding a glowing gem.",
+  "references": [],
+  "style": "low-poly",
+  "budget": 800,
+  "scaleClass": "handheld",
+  "required": {
+    "parts": [
+      "shaft",
+      "grip",
+      "collar",
+      "claw",
+      "gem"
+    ],
+    "options": [],
+    "joints": [],
+    "anchors": [],
+    "states": [],
+    "minOptions": 0,
+    "minJoints": 0,
+    "minAnchors": 0,
+    "minStates": 0
+  },
+  "handExpect": {
+    "parts": [
+      "shaft",
+      "grip",
+      "gem",
+      "claw"
+    ],
+    "options": [],
+    "joints": [],
+    "anchors": [],
+    "states": []
+  },
+  "rig": null,
+  "hand": "staff",
+  "baseline": null
+}

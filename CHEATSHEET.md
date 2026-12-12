@@ -2,6 +2,8 @@
 
 Everything a modelling agent needs to write an asset. It is given to the agent in its prompt so it does not have to read the source.
 
+An asset file is a program: Kiln runs it with the user's permissions when it builds it. Write only modelling code (shapes, parts, maths). Never read or write files, start processes or use the network from an asset. Building a `.kiln.js` from someone else is running their code.
+
 ## File shape
 
 ```js
@@ -12,6 +14,8 @@ export default ({ box, cyl, cone, sphere, capsule, torus, lathe, extrude, slab, 
   fx('fire', { at: [0, 0.5, 0], size: 0.2 }),
 ];
 ```
+
+A base-origin asset off y = 0 fails the build unless declared: `meta.ground: { offset: 0.05, why: 'wheels ride on rails' }` (metres, negative is sunk).
 
 Units are metres. +Y is up. The model faces +Z. Angles are degrees. `meta.style = 'voxel'` with `meta.voxel = 0.02` rebuilds everything from cubes. `meta.style = 'toon'` renders it cel-shaded with ink outlines (see the style guide).
 
@@ -26,7 +30,7 @@ Units are metres. +Y is up. The model faces +Z. Angles are degrees. `meta.style 
 - `arc(cx, cy, r, a0, a1, n)`: points of an arc in the XY plane, for sweep paths.
 - `hull(a, b, ...)`, `union(a, b, ...)`.
 - `blob([items], { smooth, detail })`: soft shapes that MELT into each other with smooth joins, for anything organic (bushes, rocks, creatures, a trunk flaring into roots, a nose into a face). Items, positions in metres: `{ ball: [x, y, z, r] }`, `{ egg: [x, y, z, rx, ry, rz] }`, `{ pill: [[x1,y1,z1], [x2,y2,z2], r1, r2] }` (tapered capsule), `{ box: [x, y, z, w, h, d, round] }`; add `cut: true` to carve softly. `smooth` is how far the melt reaches (0.05 to 0.2 m); `detail` is the edge length (default size / 28). Use one blob per organic mass instead of many overlapping spheres: overlaps draw outlines inside the shape and band unevenly. Any item can carry its own `smooth` (fingers about 0.008 so they stay apart, shoulders and hips 0.04 to 0.06). The grid sizes itself to the thinnest item, and the result is reduced to `tris` triangles (default 2000), so fine fingers cost nothing extra.
-- **A character's or creature's skin is ONE blob.** Torso, neck, head, arms, hands with fingers, legs and feet all go in the same `blob`, so every joint melts into the next like a real body. Separate parts are only for other materials or genuinely separate things: eyes, teeth, mouth, clothing, belts, armour, hair, held props. Never build skin from separate lathe, sweep, cylinder and box parts: each one gets its own seam and outline, and limbs look screwed on. Space fingers at least 2.4 times their radius apart, centre to centre.
+- **A character's or creature's skin is ONE blob** (static creatures, statues, anything not rigged; a character that must be rigged and animated uses `parts.humanoid`, see Characters). Torso, neck, head, arms, hands with fingers, legs and feet all go in the same `blob`, so every joint melts into the next like a real body. Separate parts are only for other materials or genuinely separate things: eyes, teeth, mouth, clothing, belts, armour, hair, held props. Never build skin from separate lathe, sweep, cylinder and box parts: each one gets its own seam and outline, and limbs look screwed on. Space fingers at least 2.4 times their radius apart, centre to centre.
 - **Hands and feet are never plain boxes.** A cartoon hand, inside the body's blob: an `egg` palm, 3 or 4 `pill` fingers spread and slightly curled, and a shorter `pill` thumb set lower on the inner side, `smooth` about a third of a finger's radius. Make fingers about 0.35 to 0.45 of the hand's length and thick enough to read (radius at least 2% of the character's height). A foot is a blob too: an `egg` sole with a rounded toe end, plus 2 or 3 `ball` toes or claws for bare creature feet.
 - `parts.*`: ready-made pieces, all options optional. Shapes: `parts.gem({ r, cut: 'brilliant'|'octahedron'|'emerald'|'cabochon'|'lens' })`, `crystalCluster({ r, h, n })`, `hoopBand({ r, h, thick, seg })`, `stud({ r, style })`, `rivetRing({ r, n, size, face: 'out'|'up' })`, `shieldBoss({ r, style: 'dome'|'spike' })`, `chainLink`, `chain({ n, len })`, `plank({ w, h, t, top })`, `plankRow({ n, w, h, t, gap })`, `wrap({ r, len })` (grip binding), `handle({ r, len, ribs })`, `pommel({ r, style: 'ball'|'disc'|'point'|'cap' })`, `crossguard({ w, h, d, curl })`, `blade({ len, w, t, style: 'straight'|'leaf'|'falchion', section: 'flat'|'diamond', fuller })`, `ropeCoil({ r, thick, turns })`. Part lists: `parts.bottle({ name, at, r, h, style, liquid })`, `parts.candle({ name, at, r, h, lit })`. `parts.look('wood'|'iron'|'steel'|'gold'|'leather'|'gem'|...)` returns ready part options. Exact origins are in the doc comments of `src/parts.js`.
 
@@ -37,6 +41,7 @@ Round things use `seg: 8` to `12`. Hard facets: `smooth: 20`. Rounded forms: `sm
 `.at(x,y,z)` `.rot(x,y,z)` `.scale(s | x,y,z)` `.mirror('x')` `.sym('x')` (shape plus mirror) `.sit()` (rest on y=0)
 `.add(...)` `.cut(...)` `.keep(other)` `.hull(...)` `.array(n, dx,dy,dz)` `.radial(n)` (copies around Y; offset first)
 `.refine(n)` `.soften(n)` `.bend(deg)` `.taper(top)` `.twist(deg)` `.bulge(amount)` `.warp((x,y,z) => [x,y,z])` (refine before bending)
+`.bevel(r)` (rounds hard edges to about r metres; costs triangles, hero props only) `.breakup({ amount, facets, depth, budget })` (breaks up big flat rock faces)
 `.bounds()` → `{min, max}`, `.size()`, `.tris`
 
 ## part(name, shape, options)
@@ -46,7 +51,8 @@ Round things use `seg: 8` to `12`. Hard facets: `smooth: 20`. Rounded forms: `sm
 | `swatch` | wood_light, wood, wood_dark, wood_red, iron, steel, iron_dark, gold, brass, copper, stone_light, stone, stone_dark, slate, skin_light, skin, skin_tan, skin_dark, red, crimson, orange, yellow, green, forest, teal, blue, navy, purple, violet, pink, white, black, leather, leather_dark, cream, grey, leaf, leaf_dark, moss, bark, sand, dirt, water, glow_cyan, glow_violet, glow_gold, glow_green, bone, rope, hay, gem_lime, gem_ruby, gem_sapphire, gem_amethyst |
 | `grad` | `'part'` (light top to dark bottom, default), `'asset'`, `'flat'`, or `[from, to]` in 0..1 to use part of the gradient |
 | `gradAxis` | `'y'` (default), `'x'`, `'z'`, `[x,y,z]`, `'radial'` |
-| `paint` | `[{ swatch, band: [h0, h1] }]` height bands (0 bottom, 1 top), or `{ swatch, where: (f) => bool }` per triangle with `f = {x,y,z,nx,ny,nz,h}` |
+| `paint` | `[{ swatch, band: [h0, h1] }]` height bands (0 bottom, 1 top), or `{ swatch, where: (f) => bool }` per triangle with `f = {x,y,z,nx,ny,nz,h}`, or projected from a side with crisp edges (stripes, emblems, numbers): `{ swatch, project: 'front'\|'back'\|'left'\|'right'\|'side'\|'top', shapes: [{ rect: [cx, cy, w, h] }, { circle: [cx, cy, r, sides] }, { stripe: [cy, h] }, { poly: [[x, y], ...] }] }`, metres as seen from that side. Later rules win |
+| `bevel` | metres: rounds the part's hard edges (same as `.bevel(r)`) |
 | `detail`, `detailSize` | woodgrain, planks, bark, stone, brushed, hammered, weave, leather, scales; metres per repeat (default 0.25). Not with `paint`. Grain and plank lines always run along the part's height (Y) and cannot be rotated; for horizontal grain, use separate plank parts instead. |
 | `finish` | standard, matte, satin, glossy, metal, polished, chrome, pearl, gem, glass, glow, ember |
 | `smooth` | crease angle in degrees (default 35) |
@@ -82,6 +88,56 @@ export default ({ box, part }, o) => [ part('front_bumper', o.bumper === 'sport'
   - The model file carries a ready clip per moving part (`open:<part>`, `spin:<part>`, `slide:<part>`) that any engine can play.
 - `anchor('hand_right', [x, y, z], { rot: [0, 90, 0] })` in the returned list marks a named point for games: where a hand grips, a muzzle fires, a rider sits, a light shines.
 - Every build writes `out/<id>.contract.json`: size, axes, parts with bounds, joints, anchors, options and ready usage code. `node bin/kiln.js contract <id>` prints it; `export <id> <folder>` copies the model, the contract, the source and `kiln-runtime.js` into a game.
+
+## Characters: rest pose and rig (rigid parts)
+
+**Rest pose rule, for every character and creature:** A-pose (arms hanging down and out, about 30 to 50 degrees from straight down, never a T-pose or arms at the sides), facing +Z, origin on the ground between the feet (the soles touch y = 0), and left and right named from the character's own point of view: its left hand is on +X. Name sides `_left` / `_right` in part names (`arm_left`, `shoe_right`).
+
+**Body kit, for any character that must be rigged and animated:** `const body = parts.humanoid({ height: 1.75, headRatio: 0.135, bulk: 1, armAngle: 40, sleeves: 'short'|'long'|'none', ears: 'round'|'pointy'|'none', face: true, swatch: { skin, top, bottom, feet, eyes }, seg: 12, clips: true, skinning: 'smooth' })`, all optional (also `neck arm forearm hand thigh shin foot shoulders hips` as shares of height). It brings its own 22-bone humanoid rig (no `meta.rig`); return `[...body.parts, ...]`. `clips: true` adds idle, walk, run, jump, hit, death, attack, wave fitted to its proportions (`{ only: ['walk'], held: true }`). Accessories follow a bone and sit at named points: `part('sword', blade.at(...body.joints.grip_r), { swatch: 'steel', bone: 'hand_r' })` (`grip_l`, `head_top`, ...); anchors `hand_left`, `hand_right`, `head_top` come with it. `skinning: 'smooth'` bends elbows and knees softly (default rigid). Build with `kiln build <id> --rig`; look at the motion with `kiln motion <id> --quick` (no browser). Cartoon heads: `headRatio` 0.25 to 0.3.
+
+A character built from separate rigid pieces can be exported skinned: one bone per moving piece, each part following exactly one bone at weight 1 (it turns, it never bends).
+
+- Bones use the humanoid names `root, hips, spine, chest, neck, head, shoulder_l, upper_arm_l, forearm_l, hand_l, upper_leg_l, lower_leg_l, foot_l, toe_l` (and `_r`). Leave out any the character has no part for; children hang from the nearest bone that exists. Bones rest unrotated, so a clip turns a bone about the asset's own axes.
+- Most of it is derived: a part with a `joint` becomes a bone on its pivot, named from the part (`head` -> head, `arm_left` -> upper_arm_l, `leg_right` -> upper_leg_r, `shoe_left` -> foot_l). Parts that `rides` it follow it. A part can name its bone with `bone: 'hand_l'`; parts nothing claims follow the default bone (else `root`).
+- Declare the rest in `meta.rig` (or `assets/<id>.rig.json` beside the asset, which wins):
+  ```js
+  export const meta = { name: 'buddy', rig: {
+    bones: { hips: { at: [0, 0.28, 0] }, spine: { at: [0, 0.34, 0] },
+      hand_l: { at: [0.345, 0.325, 0.055], parts: ['hand_left'], mirror: true },   // mirror: also hand_r at -x, hand_right
+      foot_l: { at: [0.155, 0.13, 0.02], parts: ['shoe_left', 'sole_left'], mirror: true } },
+    default: 'spine', anchors: { neck: 'spine' }, rootMotion: 'in-place' } };
+  ```
+  `at` is where the bone turns (shoulder, wrist, ankle, the base of the neck). `part: 'arm_left'` puts a bone on that part's joint pivot instead. A bone outside the humanoid set needs `parent`.
+- `node bin/kiln.js build <id> --rig` writes `out/<id>.rig.glb` (one skin, the bones, every part a skinned mesh), `<id>.rig.contract.json` (with a `rig` block: bones, hierarchy, rest transforms, `skinning: 'rigid'`, clips, each anchor's bone, root motion) and `<id>.rig.report.json`. The plain `out/<id>.glb` is not touched. The report checks: weights sum to 1, one bone per vertex, no loops, rest pose matches the mesh, on the ground, origin between the feet, left on +X, arms in an A-pose.
+- `npm run rig-check -- out/<id>.rig.glb` loads it in Three.js with a skeleton drawn over it, turns each bone and says which parts moved.
+
+## Clips: keyframe animation for rigged characters
+
+Clips sit beside the rig, in `meta.rig.clips` or the `"clips"` block of `assets/<id>.rig.json`. A clip is bone turns at times, in degrees about the asset's own axes from the rest pose (bones rest unrotated). Example: `tb_buddy`'s wave (its real tracks, plus a `spine.pos` line to show a move):
+
+```json
+"wave": {
+  "duration": 2.0, "loop": true, "trail": "hand_r",
+  "phases": { "raise": [0, 0.35], "wave": [0.35, 1.35], "lower": [1.35, 1.7], "rest": [1.7, 2.0] },
+  "tracks": {
+    "upper_arm_r": [[0, { "z": 0 }], [0.3, { "x": 22, "z": -97 }], [0.42, { "x": 22, "z": -88 }, "easeOut"],
+                    [0.6, { "x": 22, "z": -76 }], [0.85, { "x": 22, "z": -90 }], [1.1, { "x": 22, "z": -76 }],
+                    [1.35, { "x": 22, "z": -88 }], [1.7, { "z": 0 }]],
+    "hand_r":      [[0.3, { "z": 0 }], [0.475, { "z": 35 }], [0.725, { "z": -30 }], [0.975, { "z": 35 }], [1.225, { "z": -30 }], [1.45, { "z": 0 }]],
+    "head":        [[0, { "z": 0 }], [0.4, { "x": 4, "z": -7 }], [1.35, { "x": 4, "z": -7 }], [1.75, { "z": 0 }]],
+    "spine.pos":   [[0, { "y": 0 }], [1.0, { "y": 0.006 }]]
+  }
+}
+```
+
+- A key is `[seconds, { x, y, z }, ease]`; a missing axis is 0 (rest). The ease shapes the way **into** that key: `linear`, `step`, `easeIn`, `easeOut`, `easeInOut` (the default; a clip can set `"ease"`), `sine` (breathing), `easeOutBack` (passes and settles), `easeInBack`.
+- `"<bone>"` turns (degrees, Euler order `XYZ` like `THREE.Euler`; a clip can set `"order"`). With one axis per key the order does not matter. Signs follow the right-hand rule: `z` positive turns counter-clockwise seen from the front, so `upper_arm_l` z+ and `upper_arm_r` z- raise the arms out to the side; `x` positive tips the top of a bone forward (+Z) and a hanging limb backward; `foot_*` x+ points the toe down.
+- `"<bone>.pos"` moves a bone in metres from its rest position (`spine.pos` y for breathing, `hips.pos` y for a hop). With `rootMotion: "in-place"` a track on `root` is skipped: the game moves the model.
+- `loop` (default true): if the last key is before `duration`, the clip goes back to its first key at `duration`, so it loops without a jump. A track for a bone the rig does not have is skipped with a warning, so one clip can serve characters with different bones.
+- `phases` (named time spans) and `trail` (a bone) only feed the motion sheet.
+- Baked at 30 frames a second (`"fps"`) into glTF animations with LINEAR sampling, one channel per bone, in `out/<id>.rig.glb` only (the plain build never has them). The contract's `rig.clips` lists name, duration, loop and bones; `kiln inspect` lists each clip with its duration.
+- `node bin/kiln.js motion <id> [clip]` (or `npm run motion -- <id>`) rebuilds the rig model and writes `out/<id>.<clip>.motion.png` for each clip: frames at even times from the front, side and 3/4 with times in ms, phase bars, a motion trail and speed strip, and checks (closest arm to head, lowest point, last frame against first, the mixer run past the end). Look at it. Big heads and short arms: keep a raised hand out to the side and a little forward (`x` on the upper arm), and check the arm-to-head line stays green.
+- In a game: `kiln.play(model, 'wave')` and `kiln.update(dt)` each frame (cross-fades from the clip before), or `new THREE.AnimationMixer(model).clipAction(THREE.AnimationClip.findByName(model.animations, 'wave')).play()`.
 
 ## States: named presets a game can switch between
 
@@ -120,6 +176,7 @@ Types: `fire`, `smolder`, `sparkle`, `glow`, `smoke`. `at` is `[x, y, z]`. `size
 - `node bin/kiln.js build <id> --views="3/4,front,side,back,top" --cell=300` builds and renders `out/<id>.sheet.png`. Read that image.
 - Views: `3/4 front side top back low wire silhouette parts`, and for breakable items `cracks pieces`. `view@f` aims at fraction f of the height with 3× zoom, `view@fxz` with zoom z: `--views="3/4@0.8x3,front@0.2x4"`.
 - `node bin/kiln.js look <id> --views=...` re-renders without rebuilding.
+- The build also prints measured checks as `defect <code> <part>: ...` lines with numbers. Fix them like warnings; one that says ERROR fails the build.
 - The build prints errors and warnings. ERROR lines must be fixed. Fix "share a surface" warnings too: two parts with faces in the same plane flicker in every renderer. A part that sits on another must stand 2 to 5 mm proud of it or be sunk into it, never exactly level; inside a hollow part, cut riders (bands, trim) with the same hollow so nothing pokes through the wall.
 
 ## Scale classes
@@ -138,9 +195,15 @@ Every asset belongs to one scale class (set `meta.scaleClass`). Real-world sizes
 
 For `landmark` and `backdrop`, keep the researched proportions but scale the whole object down to the stand-in size, and record the real size in `meta.realSize` (metres). Never model at astronomical or kilometre scale.
 
+## Kits
+
+When a request names a kit (`kits/<id>.kit.json`), use its `grid`, `measurements` (wall height and thickness, floor, door size), `palette` and naming exactly. Connectors are anchors: `snap_n|e|s|w` on grid lines at height 0 or a measurement, facing out along their own +Z (`snap_n` faces -Z, `snap_e` +X); `mount_*` anywhere on a surface. `kiln kit check <id>` checks the members.
+
 ## Triangle budgets
 
 Small prop 150 to 500. Weapon 300 to 900. Large prop or building piece up to 2000. Set `meta.budget` and stay inside it.
+
+Only when asked for fewer draw calls or triangles: `meta.merge: 'material'` exports static parts that share a material as one node (moving and state parts keep their own; games still find every part by name); `meta.simplify: N` brings the model down to about N triangles, every part by the same share.
 
 ## High detail: baked surfaces, drawn detail and the kits
 
@@ -160,6 +223,8 @@ Use these when the style guide or the request asks for high detail. They replace
 - `on: ['part', ...]` limits it to those parts (always set it). `range: [from, to]` metres along the view direction keeps it off parts behind. `wrap: true` carries colour over the top of a curved form (use it for colour blocks on fenders).
 - Artwork under a wheel arch or other cut-out is lost: place numbers and words on solid surface. Later shapes cover earlier ones.
 
+**Second UV set, wear and relief (opt-in, meta):** `uv2: true | { size, padding }` gives every surface its own patch on a second UV set (TEXCOORD_1) for lightmaps and painting; the palette look is unchanged. `wear: true | { ao, edges, dirt, size }` bakes occlusion, lighter convex edges and crevice dirt on that set: use it on hero props and buildings, `size: 512` for small props. `normals: true | { strength }` (or part `detailNormal: true | { strength }`) adds relief to `detail` patterns: best on stone, hammered and scales.
+
 **Detail kit** (all on `k`): `loft(sections, { sym, steps, seg })` one smooth skin through cross-sections `[{ at, points: [[across, up, 1 = hard crease], ...] }]`, same point count in each; `scatter(on, items, { n, gap, size, where, upright, sink })`; `place(items, at)`; `rough(shape, { amount, size })`; `chisel(shape, { n, depth })`; `rock(size, { seed, facets })`; `tree({ height, crown, spread, foliage, seed })` gives `{ wood, leaves }`; `leaf`, `spray`, `tuft({ blades, height })`; `bricks(w, h, { open })`, `shingles(w, h)`, `boards(w, h, { dir })`, `window(w, h, { panes, arch })` gives `{ frame, glass }`; `stairs(w, n)`; `greebles(w, h, { n })`.
 
 **Cut-out cards** (small thin things as pictures on quads; alpha cut-out `MASK`, double sided, own texture set, solid parts untouched): `card(source, { surf, cross, bend, shade, view })` bakes a fine source flat-on (modelled along +Y, facing +Z; `view: 'side'|'top'` otherwise) and returns a shape for `place`/`scatter`/`part`; source = shape(s), `{ shape, surf }`, `fineSpray({ leaves, length, size, shape: 'oak'|'maple'|'broad'|..., surf, seed })` (veined leaves on a twig) `fineTuft({ blades, height, surf })` or `fineLock({ strands, length, width, spread, curl, ragged, surf })` (a shaggy tapered lock of hair or fur, ragged tip). `cross: 2|3` crossed quads, `bend: 0..1` cupped (4 tris), `shade` darkens toward the base.
@@ -170,6 +235,7 @@ Use these when the style guide or the request asks for high detail. They replace
 - `rocks.strata({ size: [w, h, d], beds: 7 | [{ h, hard }], profile: (u) => width share, lean: [x, z], tilt, recess: 0.12, joints: 3, talus, facets, seed, detail: 'game'|'high' })` gives `{ rock, talus }`: one rock of beds (hard ledges proud, soft beds recessed) with facets cut across beds, joints, fallen blocks inside the footprint. Spires, mesas, boulder stacks. See `assets/rr_rock_spire.kiln.js`.
 - `rocks.cliff({ width: 40, height: 30, depth, beds: 9, buttresses: 3, alcoves: 2, setback: 0.12, talus: 0.18, joints: 6, step, seed, detail })` gives `{ wall, talus }`: a canyon wall facing +z, x from -width/2 to +width/2. Copies placed `width` apart meet with no step (front lines repeat, erosion wraps, flat end cuts). `step` (metres between front points, default width/55 high, width/40 game) sets the triangle cost: about 28 000 at 40 x 30 m. See `assets/rr_canyon_wall.kiln.js`.
 - `blend([a, b, ...], { radius, detail, tris })`: union with a fillet of `radius` metres only where shapes meet; everything farther away stays the original crisp geometry. `detail` is the grid step (default radius / 5); about 1 s and 1 000 to 3 000 triangles per join. See `assets/_blend_test.kiln.js`.
+- `breakup: true | { amount, facets, depth, budget }` on `rocks.strata`, `rocks.cliff`, `rocks.hoodoo`, `rock()` and `chisel()` breaks up large flat faces (costs triangles).
 - Give rock parts `surf: { type: 'rock', top: 0.85, topColor: '#ecc58c', dirt: 0.6 }` for sand on ledges and dark cracks.
 - Rock surface keys (env2): `bands` (colour bands per `size`, default 2.2), `wander` (how far the bands meander, default 1.6), `tileX: P` / `tileZ: P` (the pattern repeats exactly every P metres along X / Z, so copies placed P apart continue the texture: use P = the section length). Use them on rock `surf` of anything that tiles.
 - `cliff` also takes `dip` (0.035: how far bed interfaces wave along the wall, as a share of height: beds thicken and thin), `undulate` (0.025: each bed's own in/out swing), `thin` (0.5: how unequal bed thicknesses are) and returns `front(x)` too. Bed layout no longer depends on `step`, so the same seed at a coarser step (corners, end pieces) joins the straight section at its flat ends with no step. Pieces cut from it: corners = two copies, one turned about the apex, each trimmed on the bisector plane (`assets/rr_canyon_corner_out.kiln.js`), an end = `.keep(slab(envelope))` (`rr_canyon_end`), an arch = two back to back cliffs with `.cut(slab(opening))` (`rr_rock_arch`).

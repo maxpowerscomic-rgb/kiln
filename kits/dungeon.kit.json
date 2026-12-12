@@ -1,0 +1,38 @@
+{
+  "id": "dungeon",
+  "title": "Dungeon kit: stone floor, walls, corners, a door, pillars and torches",
+  "style": "low-poly",
+  "detail": "game",
+  "scaleClass": "prop",
+  "grid": 2,
+  "measurements": { "wallHeight": 3, "wallThickness": 0.5, "floorThickness": 0.2, "doorWidth": 1.2, "doorHeight": 2.0 },
+  "maxTriangles": 600,
+  "palette": ["stone_light", "stone", "stone_dark", "slate", "moss", "wood", "wood_dark", "wood_light", "iron_dark", "brass", "glow_gold", "glow_cyan"],
+  "vocabulary": {
+    "naming": "snake_case",
+    "sides": ["_left", "_right"],
+    "stems": ["slab", "trim", "flags", "plinth", "body", "band", "cap", "blocks", "threshold", "frame", "door", "hinge", "handle", "foot", "shaft", "capital", "plate", "bracket", "stick", "cup", "flame", "moss", "crack"]
+  },
+  "origin": "base-centre",
+  "connectors": {
+    "pattern": "^(snap_(n|e|s|w|up|down)|mount(_[a-z0-9_]+)?)$",
+    "onGrid": "snap_",
+    "note": "snap_* connectors sit on grid lines (multiples of grid / 2 in x and z) at height 0 or one of the measurements, and face outward; a piece is attached by turning it so its connector meets the other's facing the opposite way. mount_* connectors sit on a surface and may be anywhere on it."
+  },
+  "roles": {
+    "floor": { "grid": ["x", "z"], "height": "floorThickness", "connectors": ["snap_n", "snap_e", "snap_s", "snap_w"] },
+    "wall": { "grid": ["x"], "height": "wallHeight", "thickness": "wallThickness", "joint": true, "connectors": ["snap_w", "snap_e", "snap_s", "mount_torch"] },
+    "door": { "grid": ["x"], "height": "wallHeight", "thickness": "wallThickness", "doorWidth": "doorWidth", "doorHeight": "doorHeight", "joint": true, "connectors": ["snap_w", "snap_e", "snap_s"] },
+    "corner": { "height": "wallHeight", "thickness": "wallThickness", "joint": true, "connectors": ["snap_e", "snap_s"] },
+    "pillar": { "height": "wallHeight", "connectors": [] },
+    "prop": { "connectors": ["mount"] }
+  },
+  "members": [
+    { "asset": "dk_floor", "role": "floor" },
+    { "asset": "dk_wall", "role": "wall" },
+    { "asset": "dk_wall_door", "role": "door" },
+    { "asset": "dk_corner", "role": "corner" },
+    { "asset": "dk_pillar", "role": "pillar" },
+    { "asset": "dk_torch", "role": "prop" }
+  ]
+}

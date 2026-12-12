@@ -1,0 +1,124 @@
+{
+  "_note": "Real reviewer sentences from out/*.critic.json (read only), shortened, with the codes mapper v1 should give. An empty list means the sentence must stay uncoded. The last cases are praise or negation, which must stay uncoded, and two that mix praise with a real problem.",
+  "cases": [
+    {
+      "text": "Body is not a doorstop wedge",
+      "codes": [
+        "silhouette_wrong"
+      ]
+    },
+    {
+      "text": "Side scoop is a painted hole",
+      "codes": [
+        "recess_painted_not_cut"
+      ]
+    },
+    {
+      "text": "Trunk, limbs and root flare too slender",
+      "codes": [
+        "proportion_wrong",
+        "thin_part"
+      ]
+    },
+    {
+      "text": "soil: shrink disc radius about 20% and thicken to 0.08 m so it reads as a mound, not a thin plate.",
+      "codes": [
+        "proportion_wrong",
+        "thin_part"
+      ],
+      "part": "soil"
+    },
+    {
+      "text": "seat: Barely visible through the opaque glass.",
+      "codes": [
+        "part_not_readable"
+      ],
+      "part": "seat"
+    },
+    {
+      "text": "hardware: The arch bolts are a few tiny dots, and the bonnet pins and wipers hardly read.",
+      "codes": [
+        "detail_too_small",
+        "part_not_readable"
+      ],
+      "part": "hardware"
+    },
+    {
+      "text": "curtain: Every frond is the same flat dark green, so the curtain reads as one stripe pattern.",
+      "codes": [
+        "colour_value_flat"
+      ],
+      "part": "curtain"
+    },
+    {
+      "text": "Ruby gem: keep the glow faint by making the emissive colour a darker red than the base.",
+      "codes": [
+        "material_finish_wrong"
+      ],
+      "part": "Ruby gem"
+    },
+    {
+      "text": "rock: the request says it shatters when a car touches it, but no render shows this.",
+      "codes": [
+        "missing_named_part"
+      ],
+      "part": "rock"
+    },
+    {
+      "text": "Single convex lump silhouette",
+      "codes": [
+        "silhouette_wrong"
+      ]
+    },
+    {
+      "text": "Pommel ring: widen the gold setting around the ruby to about 1.3x its current diameter so it balances the crossguard.",
+      "codes": []
+    },
+    {
+      "text": "Red fenders are balloon pods, not integrated corners",
+      "codes": []
+    },
+    {
+      "text": "not thin enough",
+      "codes": []
+    },
+    {
+      "text": "the blade is thicker than needed",
+      "codes": []
+    },
+    {
+      "text": "the outline reads well",
+      "codes": []
+    },
+    {
+      "text": "no missing parts",
+      "codes": []
+    },
+    {
+      "text": "the anchor is fine",
+      "codes": []
+    },
+    {
+      "text": "states look right",
+      "codes": []
+    },
+    {
+      "text": "noise texture is good",
+      "codes": []
+    },
+    {
+      "text": "blade: too thin, thicken it to 18 mm",
+      "codes": [
+        "thin_part"
+      ],
+      "part": "blade"
+    },
+    {
+      "text": "nozzle: Keep the glowing orange nozzle; it reads well, but the fins are too thin",
+      "codes": [
+        "thin_part"
+      ],
+      "part": "nozzle"
+    }
+  ]
+}

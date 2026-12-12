@@ -1,0 +1,639 @@
+{
+  "kiln": 1,
+  "name": "par_rig",
+  "placeholder": false,
+  "style": "standard",
+  "conventions": {
+    "units": "metres",
+    "up": "+Y",
+    "forward": "+Z",
+    "origin": "centre of the base, resting on y = 0"
+  },
+  "size": {
+    "width": 0.6,
+    "height": 1.1,
+    "depth": 0.325
+  },
+  "bounds": {
+    "min": [
+      -0.3,
+      0,
+      -0.15
+    ],
+    "max": [
+      0.3,
+      1.1,
+      0.175
+    ]
+  },
+  "triangles": 96,
+  "files": {
+    "model": "par_rig.rig.glb",
+    "source": "par_rig.kiln.js"
+  },
+  "parts": [
+    {
+      "name": "torso",
+      "swatch": "grey",
+      "finish": "standard",
+      "triangles": 12,
+      "min": [
+        -0.2,
+        0.4,
+        -0.1
+      ],
+      "max": [
+        0.2,
+        0.8,
+        0.1
+      ],
+      "bone": "hips"
+    },
+    {
+      "name": "head",
+      "swatch": "grey",
+      "finish": "standard",
+      "triangles": 12,
+      "min": [
+        -0.15,
+        0.8,
+        -0.15
+      ],
+      "max": [
+        0.15,
+        1.1,
+        0.15
+      ],
+      "bone": "head"
+    },
+    {
+      "name": "arm_left",
+      "swatch": "grey",
+      "finish": "standard",
+      "triangles": 12,
+      "min": [
+        0.2,
+        0.45,
+        -0.05
+      ],
+      "max": [
+        0.3,
+        0.75,
+        0.05
+      ],
+      "bone": "upper_arm_l"
+    },
+    {
+      "name": "arm_right",
+      "swatch": "grey",
+      "finish": "standard",
+      "triangles": 12,
+      "min": [
+        -0.3,
+        0.45,
+        -0.05
+      ],
+      "max": [
+        -0.2,
+        0.75,
+        0.05
+      ],
+      "bone": "upper_arm_r"
+    },
+    {
+      "name": "leg_left",
+      "swatch": "grey",
+      "finish": "standard",
+      "triangles": 12,
+      "min": [
+        0.04,
+        0.1,
+        -0.06
+      ],
+      "max": [
+        0.16,
+        0.4,
+        0.06
+      ],
+      "bone": "upper_leg_l"
+    },
+    {
+      "name": "leg_right",
+      "swatch": "grey",
+      "finish": "standard",
+      "triangles": 12,
+      "min": [
+        -0.16,
+        0.1,
+        -0.06
+      ],
+      "max": [
+        -0.04,
+        0.4,
+        0.06
+      ],
+      "bone": "upper_leg_r"
+    },
+    {
+      "name": "foot_left",
+      "swatch": "grey",
+      "finish": "standard",
+      "triangles": 12,
+      "min": [
+        0.03,
+        0,
+        -0.075
+      ],
+      "max": [
+        0.17,
+        0.1,
+        0.175
+      ],
+      "bone": "foot_l"
+    },
+    {
+      "name": "foot_right",
+      "swatch": "grey",
+      "finish": "standard",
+      "triangles": 12,
+      "min": [
+        -0.17,
+        0,
+        -0.075
+      ],
+      "max": [
+        -0.03,
+        0.1,
+        0.175
+      ],
+      "bone": "foot_r"
+    }
+  ],
+  "groups": [],
+  "joints": [
+    {
+      "part": "head",
+      "type": "hinge",
+      "pivot": [
+        0,
+        0.8,
+        0
+      ],
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "range": [
+        -10,
+        10
+      ],
+      "bone": "head"
+    },
+    {
+      "part": "arm_left",
+      "type": "hinge",
+      "pivot": [
+        0.25,
+        0.75,
+        0
+      ],
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "range": [
+        -30,
+        30
+      ],
+      "bone": "upper_arm_l"
+    },
+    {
+      "part": "arm_right",
+      "type": "hinge",
+      "pivot": [
+        -0.25,
+        0.75,
+        0
+      ],
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "range": [
+        -30,
+        30
+      ],
+      "bone": "upper_arm_r"
+    }
+  ],
+  "anchors": [
+    {
+      "name": "hand_left",
+      "node": "anchor_hand_left",
+      "at": [
+        0.25,
+        0.37,
+        0.06
+      ],
+      "rot": [
+        0,
+        0,
+        0
+      ],
+      "bone": "hips"
+    },
+    {
+      "name": "crown",
+      "node": "anchor_crown",
+      "at": [
+        0,
+        1.2,
+        0
+      ],
+      "rot": [
+        0,
+        0,
+        0
+      ],
+      "bone": "head"
+    }
+  ],
+  "options": [],
+  "states": [],
+  "effects": [],
+  "usage": {
+    "threejs": "import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';\nimport { kiln } from './kiln-runtime.js';\nconst parRig = await kiln.load(new GLTFLoader(), './assets/par_rig.rig.glb');   // skinned: 9 bones, each part follows one bone\nscene.add(parRig);\nkiln.bone(parRig, 'head').rotation.z = 0.2;   // turn a bone: its parts and everything riding them follow\nconst mixer = new THREE.AnimationMixer(parRig);   // clips target \"<bone>.quaternion\"; mixer.update(dt) each frame\nkiln.anchor(parRig, 'hand_left').add(heldThing);   // anchors hang under their bone (hips)"
+  },
+  "rig": {
+    "convention": "kiln-humanoid-1",
+    "skinning": "rigid",
+    "restPose": "A-pose, facing +Z, origin on the ground between the feet, left/right from the character's own point of view (left = +X)",
+    "model": "par_rig.rig.glb",
+    "bones": [
+      {
+        "name": "root",
+        "parent": null,
+        "rest": {
+          "translation": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "at": [
+          0,
+          0,
+          0
+        ],
+        "parts": []
+      },
+      {
+        "name": "hips",
+        "parent": "root",
+        "rest": {
+          "translation": [
+            0,
+            0.4,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "at": [
+          0,
+          0.4,
+          0
+        ],
+        "parts": [
+          "torso"
+        ]
+      },
+      {
+        "name": "head",
+        "parent": "hips",
+        "rest": {
+          "translation": [
+            0,
+            0.4,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "at": [
+          0,
+          0.8,
+          0
+        ],
+        "parts": [
+          "head"
+        ],
+        "from": "head",
+        "joint": {
+          "type": "hinge",
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "range": [
+            -10,
+            10
+          ],
+          "part": "head"
+        }
+      },
+      {
+        "name": "upper_arm_l",
+        "parent": "hips",
+        "rest": {
+          "translation": [
+            0.25,
+            0.35,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "at": [
+          0.25,
+          0.75,
+          0
+        ],
+        "parts": [
+          "arm_left"
+        ],
+        "from": "arm_left",
+        "joint": {
+          "type": "hinge",
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "range": [
+            -30,
+            30
+          ],
+          "part": "arm_left"
+        }
+      },
+      {
+        "name": "upper_leg_l",
+        "parent": "hips",
+        "rest": {
+          "translation": [
+            0.1,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "at": [
+          0.1,
+          0.4,
+          0
+        ],
+        "parts": [
+          "leg_left"
+        ]
+      },
+      {
+        "name": "foot_l",
+        "parent": "upper_leg_l",
+        "rest": {
+          "translation": [
+            0,
+            -0.3,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "at": [
+          0.1,
+          0.1,
+          0
+        ],
+        "parts": [
+          "foot_left"
+        ]
+      },
+      {
+        "name": "upper_arm_r",
+        "parent": "hips",
+        "rest": {
+          "translation": [
+            -0.25,
+            0.35,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "at": [
+          -0.25,
+          0.75,
+          0
+        ],
+        "parts": [
+          "arm_right"
+        ],
+        "from": "arm_right",
+        "joint": {
+          "type": "hinge",
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "range": [
+            -30,
+            30
+          ],
+          "part": "arm_right"
+        }
+      },
+      {
+        "name": "upper_leg_r",
+        "parent": "hips",
+        "rest": {
+          "translation": [
+            -0.1,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "at": [
+          -0.1,
+          0.4,
+          0
+        ],
+        "parts": [
+          "leg_right"
+        ]
+      },
+      {
+        "name": "foot_r",
+        "parent": "upper_leg_r",
+        "rest": {
+          "translation": [
+            0,
+            -0.3,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "at": [
+          -0.1,
+          0.1,
+          0
+        ],
+        "parts": [
+          "foot_right"
+        ]
+      }
+    ],
+    "hierarchy": [
+      "root",
+      "  hips  [torso]",
+      "    head  [head]",
+      "    upper_arm_l  [arm_left]",
+      "    upper_leg_l  [leg_left]",
+      "      foot_l  [foot_left]",
+      "    upper_arm_r  [arm_right]",
+      "    upper_leg_r  [leg_right]",
+      "      foot_r  [foot_right]"
+    ],
+    "clips": [],
+    "anchors": [
+      {
+        "name": "hand_left",
+        "node": "anchor_hand_left",
+        "bone": "hips",
+        "at": [
+          0.25,
+          0.37,
+          0.06
+        ]
+      },
+      {
+        "name": "crown",
+        "node": "anchor_crown",
+        "bone": "head",
+        "at": [
+          0,
+          1.2,
+          0
+        ]
+      }
+    ],
+    "rootMotion": {
+      "policy": "in-place",
+      "bone": "root",
+      "note": "clips never move the root bone; the game moves the whole model"
+    },
+    "validation": {
+      "weightsSumToOne": true,
+      "oneBonePerVertex": true,
+      "restMatchesMesh": true,
+      "noCycles": true,
+      "checks": [
+        "stands on the ground (lowest point y = 0.0000)",
+        "origin between the feet",
+        "faces +Z (3 left/right pairs with left on +X)"
+      ],
+      "problems": []
+    }
+  }
+}

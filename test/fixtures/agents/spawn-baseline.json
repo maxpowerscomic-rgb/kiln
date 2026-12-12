@@ -1,0 +1,300 @@
+{
+  "_comment": "What each role hands to Claude Code (argv and the environment it adds) and what localChat sends a local model, recorded from server/agent.js BEFORE the agent adapter (stage 9 H1) with a fake claude on PATH and a stub local server. test/agents.test.js compares today's calls with these: they must be byte-identical. Re-recorded 2026-12-10, owner-approved (new features added to the cheat sheet): builder, builder-revise, critic, judge, look, repair, brief, classify, research embed CHEATSHEET.md in --system-prompt; with the previous cheat sheet put back, each call's argv hashes to the argvSha recorded before, so nothing else changed.",
+  "builder": {
+    "argvSha": "9da3860e40f05356a542c93cf83cdee5c99c7ba93e2229cb8bd14b336184412c",
+    "argv": [
+      "-p",
+      "<sha256 85512c03b0e263ee>",
+      "--system-prompt",
+      "<sha256 019f23ef1d8cce8d>",
+      "--tools",
+      "Read,Write,Edit,Bash",
+      "--allowedTools",
+      "Read",
+      "Write",
+      "Edit",
+      "Bash(node bin/kiln.js:*)",
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--permission-mode",
+      "acceptEdits",
+      "--strict-mcp-config",
+      "--no-session-persistence",
+      "--model",
+      "claude-opus-5-5",
+      "--effort",
+      "high",
+      "--include-partial-messages",
+      "--thinking-display",
+      "summarized"
+    ],
+    "env": {
+      "FORCE_PROMPT_CACHING_5M": "1",
+      "KILN_BUILD_LIMIT": "6",
+      "KILN_JOB": "jprobe"
+    }
+  },
+  "builder-revise": {
+    "argvSha": "9527132fe2aaece761d2a9b20f359fc34f88540e7ef68f020fe6fdb945eae35d",
+    "argv": [
+      "-p",
+      "<sha256 f546eb74ce2cc8a4>",
+      "--system-prompt",
+      "<sha256 019f23ef1d8cce8d>",
+      "--tools",
+      "Read,Write,Edit,Bash",
+      "--allowedTools",
+      "Read",
+      "Write",
+      "Edit",
+      "Bash(node bin/kiln.js:*)",
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--permission-mode",
+      "acceptEdits",
+      "--strict-mcp-config",
+      "--no-session-persistence",
+      "--model",
+      "claude-opus-5-5",
+      "--effort",
+      "medium",
+      "--include-partial-messages",
+      "--thinking-display",
+      "summarized"
+    ],
+    "env": {
+      "FORCE_PROMPT_CACHING_5M": "1",
+      "KILN_BUILD_LIMIT": "4",
+      "KILN_JOB": "jprobe"
+    }
+  },
+  "critic": {
+    "argvSha": "d971eb97eeab84a62b2ded2d859e9f71dc186b9da69343a1396596f0c37b4ff9",
+    "argv": [
+      "-p",
+      "<sha256 f15e22f738a264b6>",
+      "--system-prompt",
+      "<sha256 18ce404509714724>",
+      "--tools",
+      "Read",
+      "--allowedTools",
+      "Read",
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--permission-mode",
+      "acceptEdits",
+      "--strict-mcp-config",
+      "--no-session-persistence",
+      "--model",
+      "claude-fable-5-2",
+      "--effort",
+      "medium",
+      "--include-partial-messages",
+      "--thinking-display",
+      "summarized"
+    ],
+    "env": {
+      "FORCE_PROMPT_CACHING_5M": "1"
+    }
+  },
+  "judge": {
+    "argvSha": "be0f2b4fcc098b3c6fd551578b8e7cf14d5fdc7d1ea061f8c37a22a7ceaf4290",
+    "argv": [
+      "-p",
+      "<sha256 93743f4df14af38b>",
+      "--system-prompt",
+      "<sha256 18ce404509714724>",
+      "--tools",
+      "Read",
+      "--allowedTools",
+      "Read",
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--permission-mode",
+      "acceptEdits",
+      "--strict-mcp-config",
+      "--no-session-persistence",
+      "--model",
+      "claude-fable-5-2",
+      "--effort",
+      "medium",
+      "--include-partial-messages",
+      "--thinking-display",
+      "summarized"
+    ],
+    "env": {
+      "FORCE_PROMPT_CACHING_5M": "1"
+    }
+  },
+  "look": {
+    "argvSha": "2ad296810298e516897a7a42a7b2082923425f5f6dcc7c6cc95a7d0ed478cbc7",
+    "argv": [
+      "-p",
+      "<sha256 1ce7d26b003beeff>",
+      "--system-prompt",
+      "<sha256 18ce404509714724>",
+      "--tools",
+      "Read",
+      "--allowedTools",
+      "Read",
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--permission-mode",
+      "acceptEdits",
+      "--strict-mcp-config",
+      "--no-session-persistence",
+      "--model",
+      "claude-haiku-5-5",
+      "--include-partial-messages",
+      "--thinking-display",
+      "summarized"
+    ],
+    "env": {
+      "FORCE_PROMPT_CACHING_5M": "1"
+    }
+  },
+  "repair": {
+    "argvSha": "7bcdd8cea5964a68e500938c0fcdc1a40cbd352305426163561062772c354a62",
+    "argv": [
+      "-p",
+      "<sha256 ef31c96e8bcfc979>",
+      "--system-prompt",
+      "<sha256 18ce404509714724>",
+      "--tools",
+      "",
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--permission-mode",
+      "acceptEdits",
+      "--strict-mcp-config",
+      "--no-session-persistence",
+      "--model",
+      "claude-haiku-5-5",
+      "--effort",
+      "low",
+      "--include-partial-messages",
+      "--thinking-display",
+      "summarized"
+    ],
+    "env": {
+      "FORCE_PROMPT_CACHING_5M": "1"
+    }
+  },
+  "brief": {
+    "argvSha": "51efe2ded5f28d6c2781932f69e1ddc39d454a4e63c9ae819e6ff63c8f7c78df",
+    "argv": [
+      "-p",
+      "<sha256 70101d3bca86b79e>",
+      "--system-prompt",
+      "<sha256 7a5d76a3bac61a79>",
+      "--tools",
+      "Read",
+      "--allowedTools",
+      "Read",
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--permission-mode",
+      "acceptEdits",
+      "--strict-mcp-config",
+      "--no-session-persistence",
+      "--model",
+      "claude-fable-5-2",
+      "--effort",
+      "low",
+      "--include-partial-messages",
+      "--thinking-display",
+      "summarized"
+    ],
+    "env": {
+      "FORCE_PROMPT_CACHING_5M": "1"
+    }
+  },
+  "classify": {
+    "argvSha": "9151f35dfd4913ee5cda8b3482e9085b395f85852906c36acffc3535c4e4d713",
+    "argv": [
+      "-p",
+      "<sha256 0250e9d38975573d>",
+      "--system-prompt",
+      "<sha256 4bf2e013eb3861d6>",
+      "--tools",
+      "",
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--permission-mode",
+      "acceptEdits",
+      "--strict-mcp-config",
+      "--no-session-persistence",
+      "--model",
+      "claude-haiku-5-5",
+      "--effort",
+      "low",
+      "--include-partial-messages",
+      "--thinking-display",
+      "summarized"
+    ],
+    "env": {
+      "FORCE_PROMPT_CACHING_5M": "1"
+    }
+  },
+  "research": {
+    "argvSha": "f2469f4b2955b366cc3ab998173bb1b8d79dd69e08cb9f10ea49b4f880d136f7",
+    "argv": [
+      "-p",
+      "<sha256 52f1cd71f5ab545f>",
+      "--system-prompt",
+      "<sha256 4bf2e013eb3861d6>",
+      "--tools",
+      "WebSearch,WebFetch",
+      "--allowedTools",
+      "WebSearch",
+      "WebFetch",
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--permission-mode",
+      "acceptEdits",
+      "--strict-mcp-config",
+      "--no-session-persistence",
+      "--model",
+      "claude-fable-5-2",
+      "--effort",
+      "medium",
+      "--include-partial-messages",
+      "--thinking-display",
+      "summarized"
+    ],
+    "env": {
+      "FORCE_PROMPT_CACHING_5M": "1"
+    }
+  },
+  "local-chat": {
+    "body": {
+      "model": "probe-model",
+      "messages": [
+        {
+          "role": "system",
+          "content": "SYS"
+        },
+        {
+          "role": "user",
+          "content": "USER"
+        }
+      ],
+      "temperature": 0.3,
+      "max_tokens": 4500,
+      "stream": true,
+      "stream_options": {
+        "include_usage": true
+      }
+    },
+    "bodySha": "b8a527f6d3a6b8e5b4a6cc75fd6b80cc27312b163a5f0141907309cbcfe38232"
+  }
+}

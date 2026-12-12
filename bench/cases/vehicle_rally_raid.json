@@ -1,0 +1,67 @@
+{
+  "id": "vehicle_rally_raid",
+  "class": "vehicle",
+  "prompt": "An original rally raid car called the Jackal: a one-piece body where the fenders swell out of a single skin with no gap between wheels and body, a low visor cabin, a long pointed nose, a ducktail, exposed rear suspension, and a loud two-colour livery with the number 64 and two invented sponsor names. High detail. It needs the wheel names wheel_front_left, wheel_front_right, wheel_rear_left, wheel_rear_right and the seven standard anchors.",
+  "references": [],
+  "style": "low-poly",
+  "budget": 22000,
+  "scaleClass": "vehicle",
+  "required": {
+    "parts": [
+      "wheel_front_left",
+      "wheel_front_right",
+      "wheel_rear_left",
+      "wheel_rear_right",
+      "ducktail"
+    ],
+    "options": [],
+    "joints": [],
+    "anchors": [],
+    "states": [],
+    "minOptions": 0,
+    "minJoints": 0,
+    "minAnchors": 7,
+    "minStates": 0
+  },
+  "handExpect": {
+    "parts": [
+      "body_shell",
+      "wheel_front_left",
+      "wheel_front_right",
+      "wheel_rear_left",
+      "wheel_rear_right",
+      "ducktail"
+    ],
+    "options": [
+      "livery",
+      "tail"
+    ],
+    "joints": [
+      "wheel_front_left",
+      "wheel_rear_right"
+    ],
+    "anchors": [
+      "driver_seat",
+      "gadget_top",
+      "exhaust"
+    ],
+    "states": [
+      "on",
+      "racing"
+    ]
+  },
+  "rig": null,
+  "hand": null,
+  "baseline": {
+    "source": "jobs/log.jsonl",
+    "matchedOn": "first 120 characters of the prompt",
+    "assetId": "original_rally_raid",
+    "scores": [
+      56,
+      62
+    ],
+    "costUsd": 2.04,
+    "seconds": 505
+  },
+  "note": "Baked asset (detail high): the hand tier builds and checks it but skips the GLB export, which needs a texture bake."
+}

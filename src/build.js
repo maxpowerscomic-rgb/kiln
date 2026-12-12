@@ -55,8 +55,9 @@ export function normStates(states) {
   return out;
 }
 export const optionsFile = (abs) => abs.replace(/\.kiln\.js$/, '.options.json');
-export async function buildAsset(file, { timeline = true, options = null, breakable = true } = {}) {
-  const abs = path.resolve(file);
+export async function buildAsset(file, { timeline = true, options = null, breakable = true, cache } = {}) {
+  const abs = path.resolve(file), T = { t0: performance.now() }, lap = (name) => { const n = performance.now(); T[name] = Math.round((T[name] || 0) + n - T.last); T.last = n; };    // stage timings (built.timings), always on
+  T.last = T.t0;
   const k = await loadKit();
   // Reusable parametric pieces (gem, hoop, rivets, ...) live in src/parts.js as k.parts.*
   if (fs.existsSync(new URL('./parts.js', import.meta.url))) k.parts = (await import('./parts.js')).makeParts(k);
@@ -64,16 +65,22 @@ export async function buildAsset(file, { timeline = true, options = null, breaka
   k.vehicle = (await import('./vehicle.js')).makeVehicle(k);
   k.rocks = (await import('./rockkit.js')).makeRocks(k);
   Object.assign(k, (await import('./blend.js')).makeBlend(k));
+  lap('load');
   Object.assign(trace, { on: timeline, depth: 0, steps: [], file: path.basename(abs) });
-  let mod, specs;
+  // Incremental mode (KILN_INCREMENTAL=1, or "incremental": true in kiln.config.json; the `cache` option overrides it) serves the asset's own run, each part's levels and the fracture from a content-addressed cache; the default path is unchanged.
+  const inc = cache === false ? null : cache || (await import('./cache.js')).incrementalCache(), graph = inc ? await import('./buildgraph.js') : null;
+  let mod, specs, runLook = null, restored = null;
   try {
     mod = await import(pathToFileURL(abs).href + '?t=' + Date.now());
     let saved = null; try { saved = JSON.parse(fs.readFileSync(optionsFile(abs), 'utf8')); } catch { /* none chosen yet */ }
     var optionDefs = mod.options || {}, optionValues = resolveOptions(optionDefs, saved, options);
-    specs = await mod.default(k, optionValues);
+    if (inc) { runLook = graph.runLookup(inc, abs, optionValues, k, timeline); if (runLook.state === 'hit') restored = runLook.core; }     // with a replay (kiln build) the entry also holds the trace's timeline data
+    if (!restored) specs = await mod.default(k, optionValues);
   } finally { trace.on = false; }
+  lap('run');
   const meta = { name: path.basename(abs).replace(/\.kiln\.js$|\.js$/, ''), budget: 2000, ...(mod.meta || {}) };
   if (meta.ref && !path.isAbsolute(meta.ref)) meta.ref = path.resolve(path.dirname(abs), meta.ref);
+  const makeCore = async () => {            // everything from the run's specs to the parts' final geometry: what the run cache stores
   specs = (Array.isArray(specs) ? specs : specs.parts).flat().filter(Boolean);
   // Effect settings adjusted with the app's sliders live beside the asset and override the code's values.
   let tweaks = {}; try { tweaks = JSON.parse(fs.readFileSync(abs.replace(/\.kiln\.js$/, '.tweaks.json'), 'utf8')); } catch { /* none */ }
@@ -111,6 +118,8 @@ export async function buildAsset(file, { timeline = true, options = null, breaka
       const b0 = g.boundingBox, cuts = new Set();
       for (const r of p.paint) if (r.band) for (const hgt of r.band) if (hgt > 0 && hgt < 1) cuts.add(b0.min.y + hgt * (b0.max.y - b0.min.y));
       for (const y of cuts) g = cutAtY(g, y);
+      // projected paint (src/quality.js): split along each shape's outline seen from its side; only rules that ask for it
+      if (p.paint.some((r) => r.project)) g = (await import('./quality.js')).projectPaint(g, p.paint);
       g.computeBoundingBox();
     }
     const bb = p.grad === 'asset' ? all : g.boundingBox, own = g.boundingBox;
@@ -162,19 +171,34 @@ export async function buildAsset(file, { timeline = true, options = null, breaka
     p.geometry = g;
     p.tris = g.index.count / 3;
   }
+  lap('parts');
   const baked = baking ? unwrapBaked(parts, drawn, meta) : null;
+  lap('bake');                                  // the unwrap and chart layout (Node); the texture bake itself runs in the browser inside export
   const bounds = new THREE.Box3();
   for (const p of parts) bounds.union(p.geometry.boundingBox);
-  const built = { meta, parts, baked, effects, anchors, cardAtlas, options: { defs: optionDefs, values: optionValues }, states: normStates(mod.states), bounds, file: abs, timeline: timeline ? makeTimeline(abs) : null };
+  return { parts, baked, effects, anchors, cardAtlas, bounds };
+  };
+  const { parts, baked, effects, anchors, cardAtlas, bounds } = restored || await makeCore();
+  const tlCold = restored ? restored.timeline : timeline ? makeTimeline(abs) : null;          // the replay data (a cached run carries its own)
+  if (runLook && !restored) { const core = { parts, baked, effects, anchors, cardAtlas, bounds, timeline: tlCold }; if (runLook.state === 'miss') graph.runStore(inc, runLook, core); else if (runLook.state === 'verify') graph.runVerify(inc, runLook, core); }
+  const built = { runCache: runLook ? { state: runLook.state, reason: runLook.reason || null } : null, meta, parts, baked, effects, anchors, cardAtlas, options: { defs: optionDefs, values: optionValues }, states: normStates(mod.states), bounds, file: abs, timeline: tlCold };
+  // meta.simplify: N triangles (src/quality.js): level 0 brought down to about N with meshoptimizer; off unless asked.
+  if (meta.simplify > 0) await (await import('./quality.js')).simplifyBuilt(built, meta.simplify);
+  // Textures (docs/textures.md), off unless asked: meta.uv2 / unwrap: 'unique' adds a unique second UV set (src/uv2.js); meta.wear bakes occlusion and edge wear on it (src/wear.js).
+  if (meta.uv2 || meta.unwrap === 'unique' || meta.wear) { await (await import('./uv2.js')).applyUV2(built); if (meta.wear) built.wear = (await import('./wear.js')).bakeWear(built); lap('textures'); }
   // Lighter levels of detail, saved beside level 0 in the same GLB (see src/lod.js). meta.lods: [shares] | false.
-  built.lods = await (await import('./lod.js')).makeLods(built);
+  // Incremental mode (KILN_INCREMENTAL=1, or "incremental": true in kiln.config.json; `cache` overrides it) serves each part's levels and the fracture from a content-addressed cache; the default path is unchanged.
+  const lodMod = await import('./lod.js');
+  built.lods = inc ? await graph.cachedLods(built, inc, lodMod) : await lodMod.makeLods(built); lap('lod');
   // A breakable item also carries its pieces and the cracks between them (see src/fracture.js). Off unless the asset asks for it.
   const { breakSettings, fracture } = await import('./fracture.js');
   const bs = breakable === false ? null : breakSettings(mod, abs);
   if (bs && parts.length) {
-    try { built.breakable = fracture(k, built, bs); }
+    try { built.breakable = inc ? graph.cachedFracture(k, built, bs, inc, fracture) : fracture(k, built, bs); }
     catch (e) { built.breakError = `could not be made breakable: ${e.message}`; }
   }
+  lap('fracture');
+  built.timings = { load: T.load, run: T.run, parts: T.parts, bake: T.bake, lod: T.lod, fracture: T.fracture, total: Math.round(performance.now() - T.t0) };
   return built;
 }
 

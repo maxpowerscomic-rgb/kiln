@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { listVersions } from '../src/versions.js';
+import { projectOf, loadProjects } from '../src/exemplars.js';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const DIR = { assets: path.join(ROOT, 'assets'), out: path.join(ROOT, 'out'), notes: path.join(ROOT, 'notes'), refs: path.join(ROOT, 'refs'), versions: path.join(ROOT, 'versions'), trash: path.join(ROOT, '.trash') };
@@ -80,23 +81,40 @@ function usageByItem() {
   return out;
 }
 
+/**
+ * F-625: an item's project, by the exemplars' rule (docs/exemplars.md): an explicit choice made in the app (library.json
+ * items[id].project), its batch or folder when projects.json maps them, its exact id, its id prefix, else 'unassigned'.
+ */
+export const PROJECT_NAMES = { kiln: 'Kiln demos', unassigned: 'Other' };
+export function itemProject(id, lib = loadLib(), projects = loadProjects()) {
+  const it = lib.items[id] || {};
+  if (it.project) return it.project;
+  if (it.batch && projects.batches?.[it.batch]) return projects.batches[it.batch];
+  if (it.folder && projects.folders?.[it.folder]) return projects.folders[it.folder];
+  return projectOf(id, projects);
+}
+export function setProject(id, project) {
+  if (project !== null && !Object.hasOwn(PROJECT_NAMES, project)) throw new Error('Unknown group');
+  const lib = loadLib(); lib.items[id] = { ...(lib.items[id] || {}), project: project || null }; saveLib(lib);
+}
+
 /** Everything the app needs to draw the library. */
 export function state(jobs = []) {
-  const lib = loadLib(), usage = usageByItem();
+  const lib = loadLib(), usage = usageByItem(), projects = loadProjects();
   const ids = new Set(fs.readdirSync(DIR.assets).filter((f) => f.endsWith('.kiln.js')).map((f) => f.replace('.kiln.js', '')));
   for (const j of jobs) if (j.status !== 'done' && j.status !== 'failed' && j.status !== 'cancelled') ids.add(j.id);
   const items = [...ids].sort().map((id) => {
     const m = lib.items[id] || {}, report = readJSON(path.join(DIR.out, id + '.report.json'), null);
     const has = (ext) => fs.existsSync(path.join(DIR.out, id + ext));
     return {
-      id, title: m.title || id, folder: m.folder || null, style: (({ text, brief, ...x }) => x)(styleOf(id)), prompt: m.prompt || null, brief: m.brief || null, test: id.startsWith('_'), report,
+      id, title: m.title || id, folder: m.folder || null, project: itemProject(id, lib, projects), style: (({ text, brief, ...x }) => x)(styleOf(id)), prompt: m.prompt || null, brief: m.brief || null, test: id.startsWith('_'), report,
       glb: has('.glb') ? `/kiln-out/${id}.glb` : null, timeline: has('.timeline.json') ? `/kiln-out/${id}.timeline.json` : null,
       ref: report?.ref ? '/kiln-fs' + report.ref : null, refs: listRefs(id).map(({ file, url }) => ({ file, url })),
       versions: listVersions(id).map(({ dir, hash, ...v }) => v), critic: readJSON(path.join(DIR.out, id + '.critic.json'), null),
       contract: readJSON(path.join(DIR.out, id + '.contract.json'), null), notes: readNotes(id), usage: usage[id] || null, tweaks: readJSON(path.join(DIR.assets, id + '.tweaks.json'), null),
     };
   });
-  return { folders: lib.folders, styles: listStyles(), batches: lib.batches.map((b) => ({ id: b.id, name: b.name, style: b.style.preset || null, count: items.filter((i) => i.style.batch?.id === b.id).length })), items };
+  return { folders: lib.folders, projects: PROJECT_NAMES, styles: listStyles(), batches: lib.batches.map((b) => ({ id: b.id, name: b.name, style: b.style.preset || null, count: items.filter((i) => i.style.batch?.id === b.id).length })), items };
 }
 
 export function rename(id, title) { const lib = loadLib(); lib.items[id] = { ...(lib.items[id] || {}), title: String(title).trim().slice(0, 80) || id }; saveLib(lib); }
@@ -117,7 +135,7 @@ export function trash(id) {
   fs.mkdirSync(dest, { recursive: true });
   const mv = (from, to) => { if (fs.existsSync(from)) fs.renameSync(from, path.join(dest, to)); };
   mv(path.join(DIR.assets, id + '.kiln.js'), 'source.kiln.js'); mv(path.join(DIR.assets, id + '.tweaks.json'), 'tweaks.json');
-  mv(path.join(DIR.assets, id + '.options.json'), 'options.json'); mv(path.join(DIR.assets, id + '.break.json'), 'break.json');
+  mv(path.join(DIR.assets, id + '.options.json'), 'options.json'); mv(path.join(DIR.assets, id + '.break.json'), 'break.json'); mv(path.join(DIR.assets, id + '.rig.json'), 'rig.json');
   mv(path.join(DIR.versions, id), 'versions'); mv(path.join(DIR.refs, id), 'refs'); mv(path.join(DIR.notes, id + '.json'), 'notes.json');
   for (const f of fs.existsSync(DIR.out) ? fs.readdirSync(DIR.out) : []) if (f.startsWith(id + '.')) mv(path.join(DIR.out, f), f);
   const lib = loadLib(); fs.writeFileSync(path.join(dest, 'library-entry.json'), JSON.stringify(lib.items[id] || {}, null, 2));

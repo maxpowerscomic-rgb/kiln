@@ -4,6 +4,7 @@
  * app's warm Chrome reused when it is running.
  */
 import { chromium } from 'playwright-core';
+import { launchBrowser, useWarmRenderer } from '../src/browser.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -16,8 +17,8 @@ let browser, page, remote = false;
 
 async function getPage() {
   if (page) return page;
-  try { const { ws } = JSON.parse(fs.readFileSync(WARM, 'utf8')); browser = await chromium.connect(ws, { timeout: 1500 }); remote = true; } catch { browser = null; remote = false; }
-  if (!browser) browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
+  try { if (!useWarmRenderer()) throw 0; const { ws } = JSON.parse(fs.readFileSync(WARM, 'utf8')); browser = await chromium.connect(ws, { timeout: 1500 }); remote = true; } catch { browser = null; remote = false; }
+  if (!browser) browser = await launchBrowser(chromium);
   page = await browser.newPage({ viewport: { width: 900, height: 700 } });
   page.on('pageerror', (e) => console.error('[surface page] ' + e.message));
   page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') console.error('[surface page] ' + m.text().slice(0, 600)); });

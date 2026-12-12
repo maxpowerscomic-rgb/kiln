@@ -33,11 +33,18 @@ import { ROOT, DIR, uniqueId, setMeta, readNotes, writeNotes, listRefs, chooseSt
 import { saveRefs } from './refs.js';
 import { snapshot, listVersions, restore as restoreVersion } from '../src/versions.js';
 import { isLocal, detectLocal, runLocalBuilder, localChat, LOCAL_SYSTEM } from './local.js';
+import { recordEvidence } from './evidence-hook.js'; // evidence store (docs/evidence.md): records reviews, never changes a prompt, never fails a job
+import { builderLessons, beginLessons, endLessons } from './lesson-prompt.js'; // stage 6: the builder's lesson text comes from the selected lesson set
+import { logExtras } from './job-log.js';
+import { adapterFor, roleOf } from './adapters/index.js'; // stage 9 (H1): one interface per role; claude-code by default (docs/agents.md)
+import { claudeCode, bindClaudeCode, claudeVersion } from './adapters/claude-code.js';
+import './adapters/local.js';
+import { firstDraftExtras, briefExtras, takeBrief, candidatesFor, firstDraftLoop, partsOn, firstDraftSpec } from './first-drafts.js'; // stage 7: exemplars, structured briefs, candidates; each off by default, and then the prompts are unchanged // stage 3: kilnCommit and per-stage cost on new jobs/log.jsonl rows
 
 export const MODELS = [['claude-opus-5-5', 'Opus 5.5'], ['claude-fable-5-2', 'Fable 5.2'], ['claude-sonnet-5-5', 'Sonnet 5.5'], ['claude-haiku-5-5', 'Haiku 5.5']];
 export const EFFORTS = [['auto', 'Auto (high for new items, medium for edits)'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['xhigh', 'Extra high']];
 const DEFAULTS = { builderModel: 'claude-opus-5-5', criticModel: 'claude-fable-5-2', builderEffort: 'auto', criticEffort: 'medium', oversight: false, assisted: true, lookModel: 'claude-haiku-5-5', passScore: 90, plateauPoints: 2, maxBuilds: 6, trace: false, brief: true, research: true };
-const CONFIG_FILE = path.join(ROOT, 'kiln.config.json');
+const CONFIG_FILE = process.env.KILN_CONFIG ? path.resolve(process.env.KILN_CONFIG) : path.join(ROOT, 'kiln.config.json');   // KILN_CONFIG: another file (tests), as src/gates.js and src/lessons.js read it
 export const getConfig = () => { try { return { ...DEFAULTS, ...JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8')) }; } catch { return { ...DEFAULTS }; } };
 export function setConfig(patch) {
   const ok = {}; for (const k of ['builderModel', 'criticModel', 'oversight', 'builderEffort', 'criticEffort', 'maxBuilds', 'passScore', 'plateauPoints', /* efficiency 2026-12-04 */ 'trace', 'assisted', 'localServers', 'brief', 'research']) if (patch[k] !== undefined) ok[k] = patch[k];
@@ -70,6 +77,17 @@ function pushThink(job, who, chunk, force) {
   emitThink({ jobId: job.jobId, id: job.id, title: k.title, text: k.text, who: k.who });
 }
 export const listJobs = () => [...jobs.values()].map(view);
+/**
+ * F-626: the reference choice made at a review, per asset id while its job runs: { mode: 'stick' | 'balanced' | 'own', off: [files] }.
+ * 'balanced' with every picture on is today's behaviour (refText unchanged). Cleared when the job ends.
+ */
+const refChoice = new Map();
+export function setRefChoice(id, d) {
+  const mode = ['stick', 'balanced', 'own'].includes(d?.refMode) ? d.refMode : 'balanced', known = new Set(listRefs(id).map((r) => r.file));
+  const off = [...new Set((Array.isArray(d?.refsOff) ? d.refsOff : []).map(String).filter((f) => known.has(f)))];
+  if (mode === 'balanced' && !off.length) refChoice.delete(id); else refChoice.set(id, { mode, off });
+  return { mode, off };
+}
 const view = ({ proc, resolveDecision, ...j }) => ({ ...j, progress: progress(j) });
 
 function log(job, text, kind = 'info') {
@@ -80,26 +98,46 @@ function log(job, text, kind = 'info') {
 
 // ------------------------------------------------------------------ stages, progress, estimates
 const TYPICAL = { render: 3, research: 90, brief: 15, model: 120, edit: 90, review: 15, revise: 90, judge: 15, save: 3 };          // seconds, before any history exists
-function expected(key) {
+/**
+ * F-622: how long a stage took in your own past jobs, as { expect, hist }: expect is the median, hist the sorted past
+ * durations (at most 40, newest jobs), which the app uses to re-estimate a stage that runs past its estimate. Same stage,
+ * and the same builder model when at least 3 of its jobs exist. The request's size did not predict a stage's length
+ * (prompt length vs model time r = 0.13 over 12 jobs, 2026-12-10), so it is not used.
+ */
+export function stageHistory(key, { model = null, rows = null } = {}) {
   try {
-    const rows = fs.readFileSync(path.join(ROOT, 'jobs', 'log.jsonl'), 'utf8').trim().split('\n').slice(-40).map((l) => JSON.parse(l));
-    const xs = rows.flatMap((r) => (r.stages || []).filter((s) => s.key.replace(/\d+$/, '') === key && s.seconds > 3).map((s) => s.seconds)).sort((a, b) => a - b);
-    if (xs.length >= 3) return xs[Math.floor(xs.length / 2)];                        // median of your own past jobs
+    rows ||= fs.readFileSync(path.join(ROOT, 'jobs', 'log.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+    const of = (rs) => rs.flatMap((r) => (r.stages || []).filter((s) => s.key.replace(/\d+$/, '') === key && s.seconds > 3).map((s) => s.seconds)).slice(-40).sort((a, b) => a - b);
+    let xs = model ? of(rows.filter((r) => r.models?.builder === model || (key === 'review' || key === 'judge' ? r.models?.critic === model : false))) : [];
+    if (xs.length < 3) xs = of(rows);
+    if (xs.length >= 3) return { expect: xs[Math.floor(xs.length / 2)], hist: xs };
   } catch { /* no history */ }
-  return TYPICAL[key];
+  return { expect: TYPICAL[key], hist: [] };
 }
+const expected = (key, model) => stageHistory(key, { model }).expect;
 function makeStages(job) {
   const st = [...(job.useResearch ? [{ key: 'research', label: 'Look up real examples and blueprints' }] : []), ...(job.useBrief ? [{ key: 'brief', label: 'Define what success looks like' }] : []), { key: job.kind === 'create' ? 'model' : 'edit', label: job.kind === 'create' ? 'Model the first draft' : 'Make the change' }];
   for (let r = 1; job.critic && r <= job.rounds; r++) { st.push({ key: 'review' + r, label: `Review ${r}` }); st.push({ key: 'revise' + r, label: `Revise after review ${r}`, maybe: true }); }
   if (job.critic && job.rounds) st.push({ key: 'judge', label: 'Compare the revision with the draft', maybe: true });
   st.push({ key: 'save', label: 'Save the version' });
-  return st.map((s) => ({ ...s, state: 'pending', expect: expected(s.key.replace(/\d+$/, '')) }));
+  const modelFor = (k) => (/^(review|judge)/.test(k) ? job.models?.critic : job.models?.builder);
+  return st.map((s) => ({ ...s, state: 'pending', ...stageHistory(s.key.replace(/\d+$/, ''), { model: modelFor(s.key) }) }));
 }
 function stage(job, key, state) {
   const s = job.stages.find((x) => x.key === key); if (!s) return;
   if (state === 'active') { s.started = Date.now(); job.label = s.label; job.status = key.replace(/\d+$/, ''); }
   if (state === 'done' || state === 'skipped') s.ended = Date.now();
   s.state = state; emit(view(job));
+}
+/**
+ * Seconds left in an active stage. Inside its estimate: the estimate minus the time spent. Past it, from the past jobs
+ * whose same stage ran at least this long (the median of those, minus the time spent), or half the time spent when none
+ * did: never a small fixed number. The app has the same rule (viewer/main.js stageLeft).
+ */
+export function stageLeft(s, el) {
+  if (el < s.expect) return Math.max(s.expect * 0.08, s.expect - el);
+  const longer = (s.hist || []).filter((x) => x > el);
+  return Math.max(30, longer.length ? longer[Math.floor(longer.length / 2)] - el : el * 0.5);
 }
 function progress(job) {
   if (!job.stages) return null;
@@ -109,7 +147,7 @@ function progress(job) {
     const w = s.expect * (s.maybe && s.state === 'pending' ? 0.6 : 1);                 // a revision may not be needed
     total += w;
     if (s.state === 'done') done += w;
-    else if (s.state === 'active') { const el = (Date.now() - s.started) / 1000, f = Math.min(0.95, el / s.expect); done += w * f; left += Math.max(s.expect * 0.08, s.expect - el); }
+    else if (s.state === 'active') { const el = (Date.now() - s.started) / 1000, f = Math.min(0.95, el / s.expect); done += w * f; left += stageLeft(s, el); }
     else left += w;
   }
   return { fraction: job.ended ? 1 : Math.min(0.99, done / (total || 1)), secondsLeft: job.ended ? 0 : Math.round(left), waiting: job.status === 'awaiting' };
@@ -127,6 +165,9 @@ const doc = (f) => { try { return fs.readFileSync(path.join(ROOT, f), 'utf8'); }
 const SHARED = (id) => `Kiln is a code-first 3D asset workshop. Its full modelling reference and the style chosen for this asset follow.\n\n--- Kiln cheat sheet ---\n${doc('CHEATSHEET.md')}\n\n--- Style guide for this asset ---\n${styleOf(id).text}`;
 const systemFor = (who, id) => `${SHARED(id)}\n\n--- Your role ---\n${ROLE[who]}`;
 function runClaude(job, { prompt, who, model, effort, minutes = 15, tools, env = {}, key = who, system = systemFor(who, job.id), onPartial = null }) {
+  // stage 9 (H1): the role's adapter. claude-code (the default for every role) is the code below, unchanged; another adapter takes the call here.
+  const route = adapterFor(roleOf(who, key), getConfig());
+  if (route.adapter.name !== 'claude-code') return runViaAdapter(job, route, { role: roleOf(who, key), prompt, who, key, model: route.model || model, effort, tools, minutes, env, system, onPartial });
   return new Promise((resolve, reject) => {
     const t0 = Date.now(), trace = getConfig().trace ? fs.createWriteStream((fs.mkdirSync(path.join(ROOT, 'jobs', 'traces'), { recursive: true }), path.join(ROOT, 'jobs', 'traces', `${job.jobId}-${(job.runs ||= []).length}-${key}.jsonl`))) : null;
     (job.runs ||= []);
@@ -173,6 +214,7 @@ function runClaude(job, { prompt, who, model, effort, minutes = 15, tools, env =
             const what = c.name === 'Bash' ? (/kiln\.js build/.test(cmd) ? 'Building and rendering' : /kiln\.js look/.test(cmd) ? 'Rendering more views' : /kiln\.js ask/.test(cmd) ? 'Asking the reviewer for help: ' + (cmd.match(/ask\s+\S+\s+["'](.{0,110})/)?.[1] || '') : /kiln\.js/.test(cmd) ? 'Running kiln ' + (cmd.match(/kiln\.js\s+(\w+)/)?.[1] || '') : 'Tried a command outside Kiln (not allowed)')
               : c.name === 'Read' ? (/\.(png|jpe?g|webp)$/i.test(f) ? `Looking at ${f}` : `Reading ${f}`) : c.name === 'Write' ? `Writing ${f}` : c.name === 'Edit' ? `Editing ${f}` : c.name;
             if (c.name === 'Bash' && /kiln\.js build/.test(cmd)) job.builds++;
+            if (c.name === 'Edit' && who === 'builder' && /\.kiln\.js$/.test(f)) job.lastEdit = { t: Date.now(), text: String(inp.new_string || '').slice(0, 1500) };   // F-620: the app outlines the parts an edit names
             log(job, what, 'tool');
           }
         }
@@ -180,7 +222,7 @@ function runClaude(job, { prompt, who, model, effort, minutes = 15, tools, env =
           result = ev; const u = ev.usage || {};
           job.usage.input += u.input_tokens || 0; job.usage.cacheWrite += u.cache_creation_input_tokens || 0; job.usage.cacheRead += u.cache_read_input_tokens || 0; job.usage.output += u.output_tokens || 0;
           job.cost += ev.total_cost_usd || 0; job.steps += ev.num_turns || 0;
-          job.runs.push({ key, who, model, effort: effort || null, seconds: Math.round((Date.now() - t0) / 1000), turns: ev.num_turns || 0, promptChars: prompt.length, input: u.input_tokens || 0, cacheWrite: u.cache_creation_input_tokens || 0, cacheRead: u.cache_read_input_tokens || 0, output: u.output_tokens || 0, costUsd: +(ev.total_cost_usd || 0).toFixed(4) });
+          job.runs.push({ key, who, model, provider: 'claude-code', version: claudeVersion(), effort: effort || null, seconds: Math.round((Date.now() - t0) / 1000), turns: ev.num_turns || 0, promptChars: prompt.length, input: u.input_tokens || 0, cacheWrite: u.cache_creation_input_tokens || 0, cacheRead: u.cache_read_input_tokens || 0, output: u.output_tokens || 0, costUsd: +(ev.total_cost_usd || 0).toFixed(4) });
         }
       }
     });
@@ -193,6 +235,13 @@ function runClaude(job, { prompt, who, model, effort, minutes = 15, tools, env =
       resolve(result.result || '');
     });
   });
+}
+/** A role served by another adapter (docs/agents.md): its text, with the run recorded as runClaude records its own. */
+async function runViaAdapter(job, route, o) {
+  const t0 = Date.now(), r = await route.adapter.run({ ...o, job });
+  (job.runs ||= []).push({ key: o.key, who: o.who, model: r.model ?? o.model, provider: r.provider ?? route.adapter.provider, version: r.version ?? null, effort: o.effort || null, seconds: Math.round((Date.now() - t0) / 1000), turns: 1, promptChars: o.prompt.length, input: r.usage?.input || 0, cacheWrite: 0, cacheRead: 0, output: r.usage?.output || 0, local: r.usage?.local || 0, costUsd: +(r.cost || 0).toFixed(4) });
+  job.cost += r.cost || 0; job.usage.local += r.usage?.local || 0;
+  return r.text;
 }
 /** A builder run, plus the cost of any questions it put to the reviewer (bin/kiln.js ask records them). */
 async function runClaudeWithAsks(job, opts) {
@@ -232,7 +281,7 @@ Rules:
 // review-lessons 2026-12-04: builder-only checklist distilled from the stored reviews (audit/review-lessons.md).
 // It is sent to the builder only; the reviewer's prompt, STYLE.md and CHEATSHEET.md are unchanged so scores stay comparable.
 const BOLD = new Set(['low-poly', 'toon', 'voxel']);   // styles whose rule is 'thick parts, few details'; any other style sets its own
-const reviewLessons = (id) => REVIEW_LESSONS.split('\n').filter((l) => BOLD.has(styleOf(id).preset) || !/^- (Thickness|Readable at full-asset distance):/.test(l)).join('\n') + (BOLD.has(styleOf(id).preset) ? '' : '\nPart thickness and the size and amount of detail follow the style guide.');
+const reviewLessons = (id) => builderLessons(id, { style: styleOf(id).preset, config: getConfig() });   // stage 6: from the lesson store (src/lessons.js); set v1 is REVIEW_LESSONS below, byte for byte
 const REVIEW_LESSONS = `
 Self-check before you finish (the reviewer marked these down most often on first drafts):
 - Main mass first: in the side and front views, does the overall outline match the reference/research (rise, height, width, where it is widest)? Fix the big shape before any detail.
@@ -263,11 +312,15 @@ Rules:
 ${reviewLessons(job.id)}
 - Finish with two to four plain sentences: what you made or changed, and anything you are not happy with.`; // review-lessons 2026-12-04: self-check added above
 
-function refText(id, marks) {
-  const refs = listRefs(id);
+export function refText(id, marks) {
+  const choice = refChoice.get(id), off = new Set(choice?.off || []);   // F-626: what the user chose at the last review (nothing chosen: as before)
+  const refs = listRefs(id).filter((r) => !off.has(r.file));
+  if (choice?.mode === 'own' && listRefs(id).length) return 'There are no reference images to use: at the last review the user chose "Use your own judgement", so the pictures are not shown any more. Work from the written request, the brief and the review. A reviewer must not lower the score because the result departs from a reference picture.';
   if (!refs.length) return 'There are no reference images.';
   let t = `Reference images (Read each one once, before modelling):\n${refs.map((r) => '- ' + path.relative(ROOT, r.path)).join('\n')}`;
+  marks = marks?.filter((m) => !off.has(m.file) && ![...off].some((f) => f.replace(/\.\w+$/, '') === m.file));
   if (marks?.length) t += `\nThe user marked up some references. Files ending in "_marked" show numbered marks drawn on the image:\n${marks.map((m) => `- ${m.file} mark ${m.n}: ${m.label || '(no label: pay attention to this area)'}`).join('\n')}`;
+  if (choice?.mode === 'stick') t += '\nThe user chose "Stick to the references": the pictures are the target. The modeller corrects every visible difference from them (proportions, silhouette, details); a reviewer counts each visible difference as a fix.';
   return t;
 }
 const briefText = (job) => (job.brief ? `The success brief, agreed before modelling (follow it; the result will be judged against it):\n${job.brief}\n` : '') + researchText(job);
@@ -452,7 +505,8 @@ Read both pictures in this same step:
 - A: ${path.relative(ROOT, a)}
 - B: ${path.relative(ROOT, b)}
 Which better meets the request and the brief? Prefer B only if it is visibly better, not merely different. Score the better one out of 100 for how close it is to a 100: the hero piece of a paid asset pack in this style, with an instantly readable silhouette, proportions true to the researched reference, every part shaped with intent, parts that meet cleanly, harmonious colour, and the request fully met. Use the same scale as the reviews before it, so the scores can be compared.
-Reply with ONLY this JSON: {"better": "A" or "B", "score": <number>, "summary": "<one sentence, 25 words at most>", "fixes": ["<part>: <change, 22 words or fewer>", ...]} (at most 5 fixes, for the better one).`;
+Also say what changed from A to B: 3 to 6 short lines, each "fixed", "improved" or "worse" with what it is about (for example "fixed: the wheels now touch the ground", "worse: the cabin lost its taper"). Always include anything that got worse.
+Reply with ONLY this JSON: {"better": "A" or "B", "score": <number>, "summary": "<one sentence, 25 words at most>", "changes": [{"kind": "fixed" | "improved" | "worse", "what": "<15 words or fewer>"}, ...], "fixes": ["<part>: <change, 22 words or fewer>", ...]} (at most 5 fixes, for the better one).`;
 
 /** Whatever can be read from a review that is still being written: score, summary, finished and unfinished fixes. */
 function partialReview(t) {
@@ -478,7 +532,8 @@ function parseReview(text) {
       const grades = j.parts && typeof j.parts === 'object' ? Object.fromEntries(Object.entries(j.parts).map(([k, v]) => [k, Math.max(1, Math.min(5, Math.round(+v) || 3))])) : null;
       const fixes = (j.fixes || []).map(String).slice(0, 10);
       const holding = (j.holding_back || []).filter((h) => h && h.what).slice(0, 5).map((h) => ({ what: String(h.what), points: Math.max(0, Math.round(+h.points || 0)), fix: Number.isInteger(+h.fix) && +h.fix >= 0 && +h.fix < fixes.length ? +h.fix : null }));
-      return { score: Math.round(+j.score || 0), revise: j.revise !== false, better: j.better, summary: String(j.summary || ''), fixes,
+      const changes = Array.isArray(j.changes) ? j.changes.filter((c) => c && (c.what || typeof c === 'string')).slice(0, 6).map((c) => (typeof c === 'string' ? { kind: /^worse/i.test(c) ? 'worse' : /^fixed/i.test(c) ? 'fixed' : 'improved', what: c.replace(/^(fixed|improved|worse)\s*:\s*/i, '') } : { kind: ['fixed', 'improved', 'worse'].includes(c.kind) ? c.kind : 'improved', what: String(c.what) })) : null;   // F-621: the judge's draft-to-revision comparison
+      return { score: Math.round(+j.score || 0), revise: j.revise !== false, better: j.better, summary: String(j.summary || ''), fixes, ...(changes?.length && { changes }),
         ...(grades && { parts: grades, focal: j.focal || null }), weak: (j.weak || []).filter((w) => w && w.part).map((w) => ({ part: String(w.part), why: String(w.why || '') })),
         holding_back: holding, followup: (j.followup || []).filter((f) => f && f.what).map((f) => ({ what: String(f.what), status: ['fixed', 'partly', 'not_fixed'].includes(f.status) ? f.status : 'not_fixed', why: String(f.why || ''), diagnosis: ['unclear_fix', 'model_limit', 'kiln_feature'].includes(f.diagnosis) ? f.diagnosis : null, discrepancy: String(f.discrepancy || '') })) };
     } catch { /* try the next */ }
@@ -497,6 +552,8 @@ export async function startJob(spec) {
     oversight: !!cfg.oversight, models: { builder: cfg.builderModel, critic: cfg.criticModel }, status: 'starting', label: 'Starting', log: [], plan: [], started: Date.now(), ended: null, builds: 0, steps: 0, cost: 0,
     usage: { input: 0, cacheWrite: 0, cacheRead: 0, output: 0, local: 0 }, handoffs: [], reviews: [], awaiting: null, error: null };
   if (!job.critic) job.rounds = 0;
+  Object.assign(job, firstDraftSpec(spec)); job.firstDraftOn = partsOn(job, cfg);   // stage 7: which first-draft parts this job uses (config or spec); more than 4 candidates is refused
+  beginLessons(id, job.jobId, spec.lessons || null);   // the lessons this job's builder prompts carry are kept under its id; kiln bench --lessons <set> picks the set (an unknown name is refused)
   job.useBrief = spec.kind === 'create' && cfg.brief !== false;
   job.useResearch = spec.kind === 'create' && cfg.research !== false;
   if (spec.kind !== 'create') { const it = (await import('./library.js')).loadLib().items[id]; job.brief = it?.brief || null; job.research = it?.research || null; }    // edits keep the original brief and reference
@@ -513,7 +570,7 @@ const titleFrom = (id) => { const t = id.replace(/_\d+$/, '').replace(/_/g, ' ')
 const what = (job) => (job.kind === 'create' ? `Created: ${job.prompt}` : job.prompt || `Applied ${job.notes?.length || 0} note${job.notes?.length === 1 ? '' : 's'}`).slice(0, 220);
 
 async function run(job, spec, cfg) {
-  const env = { KILN_JOB: job.jobId, KILN_BUILD_LIMIT: String(cfg.maxBuilds) }, envFor = (key) => ({ ...env, KILN_BUILD_LIMIT: String(key === 'revise' || key === 'fix' ? Math.min(4, cfg.maxBuilds) : cfg.maxBuilds) });
+  const env = { KILN_JOB: job.jobId, KILN_BUILD_LIMIT: String(cfg.maxBuilds) }, envFor = (key) => ({ ...env, KILN_BUILD_LIMIT: String(job.candidate != null && key === 'model' ? 1 : key === 'revise' || key === 'fix' ? Math.min(4, cfg.maxBuilds) : cfg.maxBuilds) });   // a first-draft candidate gets one build
   // efficiency 2026-12-04: a builder stopped at its time limit no longer fails the whole job. If its asset file exists, the job carries on
   // from that source (finalBuild rebuilds it, and sends a broken build back for one fix), so it always reaches at least one review.
   // The Mauler edit of 2026-12-04 lost 1,069 s and 4 builds this way, with 0 reviews.
@@ -525,7 +582,7 @@ async function run(job, spec, cfg) {
       return '(The modeller was stopped at its time limit; this is its last written source.)';
     }
   };
-  const claudeBuilderRun = (prompt, key, model = cfg.builderModel) => { fs.rmSync(path.join(DIR.out, `.job-${job.jobId}.count`), { force: true }); return runClaudeWithAsks(job, { prompt, who: 'builder', model, effort: cfg.builderEffort && cfg.builderEffort !== 'auto' ? cfg.builderEffort : key === 'model' ? 'high' : 'medium', tools: ['Read', 'Write', 'Edit', 'Bash'], env: envFor(key), key }); };
+  const claudeBuilderRun = (prompt, key, model = cfg.builderModel) => { fs.rmSync(path.join(DIR.out, `.job-${job.jobId}.count`), { force: true }); return runClaudeWithAsks(job, { prompt, who: 'builder', model, effort: cfg.builderEffort && cfg.builderEffort !== 'auto' ? cfg.builderEffort : key === 'model' ? (job.candidate != null ? 'low' : 'high') : 'medium', tools: ['Read', 'Write', 'Edit', 'Bash'], env: envFor(key), key }); };
   const local = isLocal(cfg.builderModel) ? (await detectLocal()).find((m) => m.id === cfg.builderModel) : null;
   if (isLocal(cfg.builderModel) && !local) throw new Error('The local builder model is not available. Is its server running with the model loaded?');
   const sheetBuild = async () => { const r = await kiln(['build', job.id, '--views=3/4,front,side,back', '--cell=300']); let report = null; try { report = JSON.parse(fs.readFileSync(path.join(DIR.out, job.id + '.report.json'), 'utf8')); } catch { /* failed */ } return { ...r, report }; };
@@ -541,7 +598,7 @@ async function run(job, spec, cfg) {
       if (!cfg.assisted || job.cancelled) throw e;
       // Rescue: the Claude builder takes over this stage.
       log(job, `The local model could not finish this stage (${e.message}); handing it to ${DEFAULTS.builderModel}`, 'error'); job.handoffs.push('rescue'); job.rescue = true;
-      try { return await claudeBuilder(key === 'model' ? createPrompt(job, cfg) : key === 'edit' ? editPrompt(job, cfg) : prompt.replace(LOCAL_RULES(job), CLAUDE_RULES(job, cfg)), key, DEFAULTS.builderModel); } finally { job.rescue = false; }
+      try { return await claudeBuilder(key === 'model' ? firstDraftExtras(createPrompt(job, cfg), job, cfg) : key === 'edit' ? editPrompt(job, cfg) : prompt.replace(LOCAL_RULES(job), CLAUDE_RULES(job, cfg)), key, DEFAULTS.builderModel); } finally { job.rescue = false; }
     }
   };
   try {
@@ -556,16 +613,23 @@ async function run(job, spec, cfg) {
       stage(job, 'brief', 'active');
       try {
         const bm = isLocal(cfg.criticModel) ? DEFAULTS.criticModel : cfg.criticModel;
-        job.brief = (await runClaude(job, { prompt: briefPrompt(job), who: 'brief', model: bm, effort: 'low', minutes: 3, tools: listRefs(job.id).length ? ['Read'] : [], key: 'brief' })).trim().slice(0, 1600);
-        setMeta(job.id, { brief: job.brief }); fs.writeFileSync(path.join(DIR.out, job.id + '.brief.txt'), job.brief);
+        job.brief = takeBrief(await runClaude(job, { prompt: briefExtras(briefPrompt(job), job, cfg), who: 'brief', model: bm, effort: 'low', minutes: 3, tools: listRefs(job.id).length ? ['Read'] : [], key: 'brief' }), job, cfg, (t) => log(job, t, 'error'));   // off: trimmed to 1600 characters, as before
+        setMeta(job.id, { brief: job.brief, ...(job.briefStructured && { briefStructured: job.briefStructured }) }); fs.writeFileSync(path.join(DIR.out, job.id + '.brief.txt'), job.brief);
         log(job, 'Brief: ' + job.brief, 'critic');
       } catch (e) { if (job.cancelled) throw e; log(job, 'The brief could not be written (' + e.message.slice(0, 120) + '); modelling from the request alone', 'error'); }
       stage(job, 'brief', 'done');
     }
     const first = job.kind === 'create' ? 'model' : 'edit';
     stage(job, first, 'active');
-    job.summary = await builder(job.kind === 'create' ? createPrompt(job, cfg) : editPrompt(job, cfg), first);
-    await finalBuild(job, cfg, builder);
+    // stage 7: with candidates on, the first draft is built N times (cheaply) and the one with the fewest severity-weighted defects is kept;
+    // off, this loop runs once and does exactly what it always did.
+    const plan = candidatesFor(job, cfg, { dir: DIR, review: async (c) => {   // a tie-break: build that candidate, review it, record the review as one of that candidate, count its cost
+      const c0 = job.cost; job.reviewingCandidate = c.i;
+      try { await finalBuild(job, cfg, null); const r = await reviewOnce(job, cfg); if (r) recordEvidence(job, r); return { score: r?.score ?? null, cost: job.cost - c0 }; } finally { job.reviewingCandidate = null; }
+    } });
+    job.candidateResult = await firstDraftLoop({ job, plan, dir: DIR, log: (t) => log(job, t),
+      draft: () => builder(firstDraftExtras(job.kind === 'create' ? createPrompt(job, cfg) : editPrompt(job, cfg), job, cfg), first),
+      build: (fix) => finalBuild(job, cfg, fix ? builder : null) });
     stage(job, first, 'done');
     if (job.rounds > 0) { const v = snapshot(job.id, { note: `Draft: ${what(job)}`, by: 'kiln', draft: true }); if (v) log(job, `Draft ${v.label} saved`); }
 
@@ -590,9 +654,11 @@ async function run(job, spec, cfg) {
         job.status = 'awaiting'; job.label = 'Waiting for your decision'; job.awaiting = { round, review }; job.pausedAt = Date.now(); emit(view(job));
         const d = await new Promise((resolve) => (job.resolveDecision = resolve));
         job.awaiting = null; job.resolveDecision = null;
+        recordEvidence(job, review, { type: 'oversight', decision: d });
         for (const s of job.stages) if (s.started && !s.ended) s.started += Date.now() - job.pausedAt;
         if (d.action === 'accept') { log(job, 'You accepted the draft as it is'); skipRest(job, round, false); break; }
         fixes = d.fixes?.length ? d.fixes : []; note = d.note || '';
+        if (d.refMode || d.refsOff?.length) { job.refChoice = setRefChoice(job.id, d); if (job.refChoice.mode !== 'balanced' || job.refChoice.off.length) log(job, `References: ${({ stick: 'stick to the references', balanced: 'balanced', own: 'use your own judgement (the pictures are not shown again)' })[job.refChoice.mode]}${job.refChoice.off.length ? `; switched off: ${job.refChoice.off.join(', ')}` : ''}`); }
         job.declined = [...(job.declined || []), ...review.fixes.filter((f) => !fixes.includes(f))];
         log(job, `You approved ${fixes.length} fix${fixes.length === 1 ? '' : 'es'}${note ? ' and added a note' : ''}`);
         if (!fixes.length && !note) { skipRest(job, round, false); break; }
@@ -617,6 +683,7 @@ async function run(job, spec, cfg) {
         const fin = parseReview(await runClaude(job, { prompt: judgePrompt(job, cfg, draftSheet, path.join(DIR.out, job.id + '.sheet.png')), who: 'critic', model: cfg.criticModel, effort: cfg.criticEffort, minutes: 5, tools: ['Read'], key: 'judge' }).catch(() => ''));
         if (fin) {
           fin.round = job.reviews.length + 1; fin.final = true; job.reviews.push(fin);
+          if (fin.changes?.length) log(job, `What changed between draft and revision:\n${fin.changes.map((c) => `${c.kind}: ${c.what}`).join('\n')}`, 'critic');
           if (fin.better === 'A') {
             log(job, `The draft looks better than the revision, so the draft is kept (${fin.score}/100). ${fin.summary}`, 'score');
             restoreVersion(job.id, draft.n); await finalBuild(job, cfg, null); job.keptDraft = true;
@@ -648,17 +715,20 @@ async function run(job, spec, cfg) {
       }
     } catch { /* leave it */ }
   } finally {
+    refChoice.delete(job.id);
     job.ended = Date.now(); job.proc = null;
     fs.rmSync(path.join(DIR.out, `.job-${job.jobId}.count`), { force: true });
     fs.mkdirSync(path.join(ROOT, 'jobs'), { recursive: true });
     fs.appendFileSync(path.join(ROOT, 'jobs', 'log.jsonl'), JSON.stringify({ time: new Date().toISOString(), id: job.id, kind: job.kind, status: job.status, seconds: Math.round((job.ended - job.started) / 1000), builds: job.builds, steps: job.steps, ...usageMeta(job), models: job.models, scores: job.reviews.map((r) => r.score), version: job.version, runs: job.runs || [], handoffs: job.handoffs,
-      stages: job.stages.filter((s) => s.started && s.ended).map((s) => ({ key: s.key, seconds: Math.round((s.ended - s.started) / 1000) })), prompt: job.prompt.slice(0, 120) }) + '\n');
+      stages: job.stages.filter((s) => s.started && s.ended).map((s) => ({ key: s.key, seconds: Math.round((s.ended - s.started) / 1000) })), prompt: job.prompt.slice(0, 120), ...logExtras(job) }) + '\n');
+    recordEvidence(job, null, { type: 'outcome' });
+    endLessons(job.jobId);
     emit(view(job));
   }
 }
 const usageMeta = (job) => ({ tokens: job.usage.input + job.usage.cacheWrite + job.usage.cacheRead + job.usage.output, usage: { ...job.usage }, costUsd: +job.cost.toFixed(4) });
 const skipRest = (job, round, includeThis) => { for (const s of job.stages) { const m = s.key.match(/^(review|revise)(\d+)$/); if (m && s.state === 'pending' && (+m[2] > round || (+m[2] === round && (m[1] === 'revise' || includeThis)))) s.state = 'skipped'; } emit(view(job)); };
-const saveReview = (job, review, rescored) => fs.writeFileSync(path.join(DIR.out, job.id + '.critic.json'), JSON.stringify({ ...review, time: new Date().toISOString(), rescored }, null, 2));
+const saveReview = (job, review, rescored) => { fs.writeFileSync(path.join(DIR.out, job.id + '.critic.json'), JSON.stringify({ ...review, time: new Date().toISOString(), rescored }, null, 2)); if (rescored) recordEvidence(job, review); };
 
 // efficiency 2026-12-04: render cache. A server-side build or close-up render is skipped when the exact same input was rendered last
 // time by the server and nothing has touched the outputs since (output mtimes are checked, so any build by the modeller invalidates it).
@@ -724,6 +794,10 @@ async function reviewOnce(job, cfg) {
   return parseReview(fixed);
 }
 
+/** For tests only (test/agents.test.js records what runClaude would spawn, with a fake claude on PATH): not part of the app's API. */
+export const __test = { runClaude, runClaudeWithAsks };
+bindClaudeCode(runClaude);   // the claude-code adapter's run is runClaude itself (used by callers outside the job loop)
+
 /** Oversight mode: the user's answer to a review. action: 'revise' (with the fixes they kept and an optional note) or 'accept'. */
 export function decide(jobId, decision) { const j = jobs.get(jobId); if (j?.resolveDecision) j.resolveDecision(decision); }
 export function cancelJob(jobId) { const j = jobs.get(jobId); if (j && !j.ended) { j.cancelled = true; j.proc?.kill('SIGTERM'); if (j.resolveDecision) j.resolveDecision({ action: 'accept' }); } }
@@ -751,7 +825,7 @@ export async function reviewItem(id) {
     finally {
       job.ended = Date.now();
       fs.mkdirSync(path.join(ROOT, 'jobs'), { recursive: true });
-      fs.appendFileSync(path.join(ROOT, 'jobs', 'log.jsonl'), JSON.stringify({ time: new Date().toISOString(), id, kind: 'review', status: job.status, seconds: Math.round((job.ended - job.started) / 1000), builds: 0, steps: job.steps, ...usageMeta(job), models: { critic: cfg.criticModel }, scores: job.reviews.map((x) => x.score), runs: job.runs || [], stages: job.stages.filter((x) => x.started && x.ended).map((x) => ({ key: x.key, seconds: Math.round((x.ended - x.started) / 1000) })) }) + '\n');
+      fs.appendFileSync(path.join(ROOT, 'jobs', 'log.jsonl'), JSON.stringify({ time: new Date().toISOString(), id, kind: 'review', status: job.status, seconds: Math.round((job.ended - job.started) / 1000), builds: 0, steps: job.steps, ...usageMeta(job), models: { critic: cfg.criticModel }, scores: job.reviews.map((x) => x.score), runs: job.runs || [], stages: job.stages.filter((x) => x.started && x.ended).map((x) => ({ key: x.key, seconds: Math.round((x.ended - x.started) / 1000) })), ...logExtras(job) }) + '\n');
       emit(view(job));
     }
   })();

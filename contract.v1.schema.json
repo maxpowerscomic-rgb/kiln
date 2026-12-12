@@ -1,0 +1,706 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://kiln.local/contract.v1.schema.json",
+ "title": "Kiln asset contract, version 1",
+ "description": "Version 1 of the contract (no contractVersion field), as Kiln wrote it until stage 5. contract.schema.json is version 2, which adds fields only. Generated from it by taking the version 2 additions out.",
+ "type": "object",
+ "$defs": {
+  "vec3": {
+   "type": "array",
+   "items": {
+    "type": "number"
+   },
+   "minItems": 3,
+   "maxItems": 3
+  },
+  "hash": {
+   "type": "string",
+   "pattern": "^[0-9a-f]{64}$"
+  },
+  "note": {
+   "type": "string",
+   "description": "Guidance for a game, in plain words."
+  }
+ },
+ "properties": {
+  "kiln": {
+   "const": 1,
+   "description": "Version 1 marker; always 1. Use contractVersion for the version."
+  },
+  "name": {
+   "type": "string"
+  },
+  "placeholder": {
+   "type": "boolean"
+  },
+  "style": {
+   "type": "string"
+  },
+  "conventions": {
+   "type": "object",
+   "properties": {
+    "units": {
+     "const": "metres"
+    },
+    "up": {
+     "const": "+Y"
+    },
+    "forward": {
+     "const": "+Z"
+    },
+    "origin": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "units",
+    "up",
+    "forward",
+    "origin"
+   ],
+   "additionalProperties": false
+  },
+  "size": {
+   "type": "object",
+   "properties": {
+    "width": {
+     "type": "number"
+    },
+    "height": {
+     "type": "number"
+    },
+    "depth": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "width",
+    "height",
+    "depth"
+   ],
+   "additionalProperties": false
+  },
+  "bounds": {
+   "type": "object",
+   "properties": {
+    "min": {
+     "$ref": "#/$defs/vec3"
+    },
+    "max": {
+     "$ref": "#/$defs/vec3"
+    }
+   },
+   "required": [
+    "min",
+    "max"
+   ],
+   "additionalProperties": false
+  },
+  "triangles": {
+   "type": "integer",
+   "minimum": 0
+  },
+  "files": {
+   "type": "object",
+   "properties": {
+    "model": {
+     "type": "string"
+    },
+    "source": {
+     "type": "string"
+    },
+    "rig": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "model",
+    "source"
+   ],
+   "additionalProperties": false
+  },
+  "parts": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "swatch": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "finish": {
+      "type": "string"
+     },
+     "triangles": {
+      "type": "integer",
+      "minimum": 0
+     },
+     "min": {
+      "$ref": "#/$defs/vec3"
+     },
+     "max": {
+      "$ref": "#/$defs/vec3"
+     },
+     "rides": {
+      "type": "string"
+     },
+     "joint": {
+      "type": "object",
+      "properties": {
+       "type": {
+        "enum": [
+         "hinge",
+         "spin",
+         "slide"
+        ]
+       },
+       "pivot": {
+        "$ref": "#/$defs/vec3"
+       },
+       "axis": {
+        "$ref": "#/$defs/vec3"
+       },
+       "range": {
+        "type": "array",
+        "items": {
+         "type": "number"
+        },
+        "minItems": 2,
+        "maxItems": 2
+       },
+       "clip": {
+        "type": "string"
+       },
+       "rest": {
+        "$ref": "#/$defs/vec3"
+       }
+      },
+      "required": [
+       "type",
+       "axis"
+      ],
+      "additionalProperties": true
+     },
+     "bone": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "name",
+     "finish",
+     "triangles",
+     "min",
+     "max"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "groups": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "root": {
+      "type": "string"
+     },
+     "parts": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     }
+    },
+    "required": [
+     "root",
+     "parts"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "joints": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "part": {
+      "type": "string"
+     },
+     "type": {
+      "enum": [
+       "hinge",
+       "spin",
+       "slide"
+      ]
+     },
+     "pivot": {
+      "$ref": "#/$defs/vec3"
+     },
+     "axis": {
+      "$ref": "#/$defs/vec3"
+     },
+     "range": {
+      "type": "array",
+      "items": {
+       "type": "number"
+      },
+      "minItems": 2,
+      "maxItems": 2
+     },
+     "clip": {
+      "type": "string"
+     },
+     "bone": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "rest": {
+      "$ref": "#/$defs/vec3"
+     }
+    },
+    "required": [
+     "part",
+     "type",
+     "axis"
+    ],
+    "additionalProperties": true
+   }
+  },
+  "anchors": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "node": {
+      "type": "string"
+     },
+     "at": {
+      "$ref": "#/$defs/vec3"
+     },
+     "rot": {
+      "$ref": "#/$defs/vec3"
+     },
+     "bone": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "name",
+     "node",
+     "at",
+     "rot"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "options": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "key": {
+      "type": "string"
+     },
+     "label": {
+      "type": "string"
+     },
+     "on": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "choices": {
+      "type": "array"
+     },
+     "min": {
+      "type": "number"
+     },
+     "max": {
+      "type": "number"
+     },
+     "step": {
+      "type": "number"
+     },
+     "value": {}
+    },
+    "required": [
+     "key",
+     "label",
+     "on",
+     "value"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "breakable": {
+   "type": "object",
+   "properties": {
+    "material": {
+     "type": "string"
+    },
+    "asked": {
+     "type": "number"
+    },
+    "pieces": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "cracks": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "triangles": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "runtime": {
+     "type": "string"
+    },
+    "materials": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "force": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "material",
+    "asked",
+    "pieces",
+    "cracks",
+    "triangles",
+    "runtime",
+    "materials",
+    "force"
+   ],
+   "additionalProperties": false
+  },
+  "states": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "state": {
+      "type": "string"
+     },
+     "label": {
+      "type": "string"
+     },
+     "joints": {
+      "type": "object"
+     },
+     "spin": {
+      "type": "object"
+     },
+     "glow": {
+      "type": "object"
+     },
+     "hide": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "options": {
+      "type": "object"
+     },
+     "model": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "state",
+     "label"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "effects": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "type": {
+      "type": "string"
+     },
+     "at": {
+      "$ref": "#/$defs/vec3"
+     },
+     "on": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "type",
+     "at",
+     "on"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "usage": {
+   "type": "object",
+   "properties": {
+    "threejs": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "threejs"
+   ],
+   "additionalProperties": false
+  },
+  "rig": {
+   "type": "object",
+   "description": "The skinned model's rig (src/rig.js rigContract): bones with rest transforms, hierarchy, skinning mode, clips (loop, root motion, foot contacts, events), the body kit's named points.",
+   "properties": {
+    "convention": {
+     "type": "string"
+    },
+    "skinning": {
+     "enum": [
+      "rigid",
+      "smooth"
+     ]
+    },
+    "restPose": {
+     "type": "string"
+    },
+    "model": {
+     "type": "string"
+    },
+    "bones": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "name": {
+        "type": "string"
+       },
+       "parent": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "rest": {
+        "type": "object",
+        "properties": {
+         "translation": {
+          "$ref": "#/$defs/vec3"
+         },
+         "rotation": {
+          "type": "array",
+          "items": {
+           "type": "number"
+          },
+          "minItems": 4,
+          "maxItems": 4
+         },
+         "scale": {
+          "$ref": "#/$defs/vec3"
+         }
+        },
+        "required": [
+         "translation",
+         "rotation",
+         "scale"
+        ],
+        "additionalProperties": false
+       },
+       "at": {
+        "$ref": "#/$defs/vec3"
+       },
+       "parts": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       }
+      },
+      "required": [
+       "name",
+       "parent",
+       "rest",
+       "parts"
+      ],
+      "additionalProperties": true
+     }
+    },
+    "hierarchy": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "clips": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "name": {
+        "type": "string"
+       },
+       "duration": {
+        "type": "number"
+       },
+       "loop": {
+        "type": "boolean"
+       },
+       "fps": {
+        "type": "number"
+       },
+       "frames": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "bones": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       },
+       "channels": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       },
+       "phases": {
+        "type": "array"
+       },
+       "contacts": {},
+       "rootMotion": {},
+       "events": {},
+       "kind": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "name",
+       "duration",
+       "loop",
+       "bones",
+       "channels"
+      ],
+      "additionalProperties": true
+     }
+    },
+    "anchors": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "name": {
+        "type": "string"
+       },
+       "node": {
+        "type": "string"
+       },
+       "bone": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "at": {
+        "$ref": "#/$defs/vec3"
+       }
+      },
+      "required": [
+       "name",
+       "bone"
+      ],
+      "additionalProperties": true
+     }
+    },
+    "body": {
+     "type": "object"
+    },
+    "rootMotion": {
+     "type": "object",
+     "properties": {
+      "policy": {
+       "enum": [
+        "in-place",
+        "root"
+       ]
+      },
+      "bone": {
+       "type": "string"
+      },
+      "note": {
+       "$ref": "#/$defs/note"
+      }
+     },
+     "required": [
+      "policy",
+      "bone",
+      "note"
+     ],
+     "additionalProperties": false
+    },
+    "validation": {
+     "type": "object"
+    },
+    "skinWeights": {
+     "type": "object"
+    }
+   },
+   "required": [
+    "convention",
+    "skinning",
+    "restPose",
+    "model",
+    "bones",
+    "hierarchy",
+    "clips",
+    "anchors",
+    "rootMotion"
+   ],
+   "additionalProperties": true
+  }
+ },
+ "required": [
+  "kiln",
+  "name",
+  "placeholder",
+  "style",
+  "conventions",
+  "size",
+  "bounds",
+  "triangles",
+  "files",
+  "parts",
+  "groups",
+  "joints",
+  "anchors",
+  "options",
+  "states",
+  "effects",
+  "usage"
+ ],
+ "additionalProperties": false
+}

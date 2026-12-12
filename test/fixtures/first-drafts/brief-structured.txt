@@ -1,0 +1,6 @@
+SUCCESS: a squat wooden crate with iron corner caps; slatted sides with dark gaps; a hinged lid; reads as a crate from the front at a glance.
+SIZE: prop, 0.8 x 0.6 x 0.6 m, 600 triangles.
+PLAN: body (box, wood_light), slats (box rows, wood), caps (parts.stud, iron), lid (box, wood) hinged at the back.
+OPTIONS: wood on body: light | dark | painted. Then MOVES: lid hinge. Then STATES: closed, open.
+PITFALLS: slats painted on instead of standing proud; corner caps floating off the corners; thin lid (at least 0.04 m).
+BRIEF_JSON: {"silhouette": {"landmarks": ["lid overhang", "corner caps"], "proportions": {"width_to_height": 1.33}}, "parts": ["body", "slats", "caps", "lid"], "minThickness_m": 0.04, "options": ["wood"], "joints": ["lid"], "anchors": ["top"], "states": ["closed", "open"], "rig": {"needed": false, "clips": []}, "budget": 600, "scaleClass": "prop", "origin": "base", "facing": "+Z", "pitfalls": ["slats painted on", "caps floating"], "checks": ["contact", "thickness", "requirements"], "mood": "cosy", "budgetNote": 3}

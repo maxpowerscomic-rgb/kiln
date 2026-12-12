@@ -1,0 +1,49 @@
+{
+  "id": "prop_basketball_net",
+  "class": "prop",
+  "prompt": "a basketball net",
+  "references": [],
+  "style": "low-poly",
+  "budget": 800,
+  "scaleClass": "prop",
+  "required": {
+    "parts": [
+      "net"
+    ],
+    "options": [],
+    "joints": [],
+    "anchors": [],
+    "states": [],
+    "minOptions": 0,
+    "minJoints": 0,
+    "minAnchors": 0,
+    "minStates": 0
+  },
+  "handExpect": {
+    "parts": [
+      "backboard",
+      "rim",
+      "net"
+    ],
+    "options": [
+      "rim_height"
+    ],
+    "joints": [
+      "rim"
+    ],
+    "anchors": [
+      "hoop"
+    ],
+    "states": []
+  },
+  "rig": null,
+  "hand": null,
+  "baseline": {
+    "source": "jobs/log.jsonl",
+    "matchedOn": "first 120 characters of the prompt",
+    "assetId": "basketball_net",
+    "scores": [],
+    "costUsd": 0.6812,
+    "seconds": 182
+  }
+}

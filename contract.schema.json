@@ -1,0 +1,1494 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://kiln.local/contract.schema.json",
+ "title": "Kiln asset contract, version 2",
+ "description": "Everything a game needs to use a Kiln asset without opening it. Version 2 is additive: every version 1 field keeps its name, type and meaning; the version 2 fields follow. See docs/contract.md.",
+ "type": "object",
+ "$defs": {
+  "vec3": {
+   "type": "array",
+   "items": {
+    "type": "number"
+   },
+   "minItems": 3,
+   "maxItems": 3
+  },
+  "hash": {
+   "type": "string",
+   "pattern": "^[0-9a-f]{64}$"
+  },
+  "note": {
+   "type": "string",
+   "description": "Guidance for a game, in plain words."
+  }
+ },
+ "properties": {
+  "kiln": {
+   "const": 1,
+   "description": "Version 1 marker; always 1. Use contractVersion for the version."
+  },
+  "name": {
+   "type": "string"
+  },
+  "placeholder": {
+   "type": "boolean"
+  },
+  "style": {
+   "type": "string"
+  },
+  "conventions": {
+   "type": "object",
+   "properties": {
+    "units": {
+     "const": "metres"
+    },
+    "up": {
+     "const": "+Y"
+    },
+    "forward": {
+     "const": "+Z"
+    },
+    "origin": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "units",
+    "up",
+    "forward",
+    "origin"
+   ],
+   "additionalProperties": false
+  },
+  "size": {
+   "type": "object",
+   "properties": {
+    "width": {
+     "type": "number"
+    },
+    "height": {
+     "type": "number"
+    },
+    "depth": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "width",
+    "height",
+    "depth"
+   ],
+   "additionalProperties": false
+  },
+  "bounds": {
+   "type": "object",
+   "properties": {
+    "min": {
+     "$ref": "#/$defs/vec3"
+    },
+    "max": {
+     "$ref": "#/$defs/vec3"
+    }
+   },
+   "required": [
+    "min",
+    "max"
+   ],
+   "additionalProperties": false
+  },
+  "triangles": {
+   "type": "integer",
+   "minimum": 0
+  },
+  "files": {
+   "type": "object",
+   "properties": {
+    "model": {
+     "type": "string"
+    },
+    "source": {
+     "type": "string"
+    },
+    "rig": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "model",
+    "source"
+   ],
+   "additionalProperties": false
+  },
+  "parts": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "swatch": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "finish": {
+      "type": "string"
+     },
+     "triangles": {
+      "type": "integer",
+      "minimum": 0
+     },
+     "min": {
+      "$ref": "#/$defs/vec3"
+     },
+     "max": {
+      "$ref": "#/$defs/vec3"
+     },
+     "rides": {
+      "type": "string"
+     },
+     "joint": {
+      "type": "object",
+      "properties": {
+       "type": {
+        "enum": [
+         "hinge",
+         "spin",
+         "slide"
+        ]
+       },
+       "pivot": {
+        "$ref": "#/$defs/vec3"
+       },
+       "axis": {
+        "$ref": "#/$defs/vec3"
+       },
+       "range": {
+        "type": "array",
+        "items": {
+         "type": "number"
+        },
+        "minItems": 2,
+        "maxItems": 2
+       },
+       "clip": {
+        "type": "string"
+       },
+       "rest": {
+        "$ref": "#/$defs/vec3"
+       }
+      },
+      "required": [
+       "type",
+       "axis"
+      ],
+      "additionalProperties": true
+     },
+     "bone": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "name",
+     "finish",
+     "triangles",
+     "min",
+     "max"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "groups": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "root": {
+      "type": "string"
+     },
+     "parts": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     }
+    },
+    "required": [
+     "root",
+     "parts"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "joints": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "part": {
+      "type": "string"
+     },
+     "type": {
+      "enum": [
+       "hinge",
+       "spin",
+       "slide"
+      ]
+     },
+     "pivot": {
+      "$ref": "#/$defs/vec3"
+     },
+     "axis": {
+      "$ref": "#/$defs/vec3"
+     },
+     "range": {
+      "type": "array",
+      "items": {
+       "type": "number"
+      },
+      "minItems": 2,
+      "maxItems": 2
+     },
+     "clip": {
+      "type": "string"
+     },
+     "bone": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "rest": {
+      "$ref": "#/$defs/vec3"
+     }
+    },
+    "required": [
+     "part",
+     "type",
+     "axis"
+    ],
+    "additionalProperties": true
+   }
+  },
+  "anchors": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "node": {
+      "type": "string"
+     },
+     "at": {
+      "$ref": "#/$defs/vec3"
+     },
+     "rot": {
+      "$ref": "#/$defs/vec3"
+     },
+     "bone": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "attach": {
+      "type": "object",
+      "properties": {
+       "bone": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "facing": {
+        "$ref": "#/$defs/vec3"
+       },
+       "use": {
+        "type": "string"
+       },
+       "accepts": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       },
+       "note": {
+        "$ref": "#/$defs/note"
+       }
+      },
+      "required": [
+       "bone",
+       "facing"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "required": [
+     "name",
+     "node",
+     "at",
+     "rot",
+     "attach"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "options": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "key": {
+      "type": "string"
+     },
+     "label": {
+      "type": "string"
+     },
+     "on": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "choices": {
+      "type": "array"
+     },
+     "min": {
+      "type": "number"
+     },
+     "max": {
+      "type": "number"
+     },
+     "step": {
+      "type": "number"
+     },
+     "value": {}
+    },
+    "required": [
+     "key",
+     "label",
+     "on",
+     "value"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "breakable": {
+   "type": "object",
+   "properties": {
+    "material": {
+     "type": "string"
+    },
+    "asked": {
+     "type": "number"
+    },
+    "pieces": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "cracks": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "triangles": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "runtime": {
+     "type": "string"
+    },
+    "materials": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "force": {
+     "type": "string"
+    },
+    "nodes": {
+     "type": "object",
+     "properties": {
+      "scene": {
+       "type": "string"
+      },
+      "holder": {
+       "type": "string"
+      },
+      "piece": {
+       "type": "string"
+      },
+      "note": {
+       "$ref": "#/$defs/note"
+      }
+     },
+     "required": [
+      "scene",
+      "holder",
+      "piece",
+      "note"
+     ],
+     "additionalProperties": false
+    },
+    "pieceList": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "i": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "node": {
+        "type": "string"
+       },
+       "material": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "part": {
+        "type": [
+         "string",
+         "null"
+        ]
+       }
+      },
+      "required": [
+       "i",
+       "node",
+       "material",
+       "part"
+      ],
+      "additionalProperties": false
+     }
+    }
+   },
+   "required": [
+    "material",
+    "asked",
+    "pieces",
+    "cracks",
+    "triangles",
+    "runtime",
+    "materials",
+    "force",
+    "nodes",
+    "pieceList"
+   ],
+   "additionalProperties": false
+  },
+  "states": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "state": {
+      "type": "string"
+     },
+     "label": {
+      "type": "string"
+     },
+     "joints": {
+      "type": "object"
+     },
+     "spin": {
+      "type": "object"
+     },
+     "glow": {
+      "type": "object"
+     },
+     "hide": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "options": {
+      "type": "object"
+     },
+     "model": {
+      "type": "string"
+     },
+     "transitions": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     }
+    },
+    "required": [
+     "state",
+     "label",
+     "transitions"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "effects": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "type": {
+      "type": "string"
+     },
+     "at": {
+      "$ref": "#/$defs/vec3"
+     },
+     "on": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "size": {
+      "type": "number"
+     },
+     "color": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "rate": {
+      "type": "number"
+     },
+     "intensity": {
+      "type": "number"
+     },
+     "random": {
+      "type": "number"
+     },
+     "count": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "type",
+     "at",
+     "on"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "usage": {
+   "type": "object",
+   "properties": {
+    "threejs": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "threejs"
+   ],
+   "additionalProperties": false
+  },
+  "rig": {
+   "type": "object",
+   "description": "The skinned model's rig (src/rig.js rigContract): bones with rest transforms, hierarchy, skinning mode, clips (loop, root motion, foot contacts, events), the body kit's named points.",
+   "properties": {
+    "convention": {
+     "type": "string"
+    },
+    "skinning": {
+     "enum": [
+      "rigid",
+      "smooth"
+     ]
+    },
+    "restPose": {
+     "type": "string"
+    },
+    "model": {
+     "type": "string"
+    },
+    "bones": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "name": {
+        "type": "string"
+       },
+       "parent": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "rest": {
+        "type": "object",
+        "properties": {
+         "translation": {
+          "$ref": "#/$defs/vec3"
+         },
+         "rotation": {
+          "type": "array",
+          "items": {
+           "type": "number"
+          },
+          "minItems": 4,
+          "maxItems": 4
+         },
+         "scale": {
+          "$ref": "#/$defs/vec3"
+         }
+        },
+        "required": [
+         "translation",
+         "rotation",
+         "scale"
+        ],
+        "additionalProperties": false
+       },
+       "at": {
+        "$ref": "#/$defs/vec3"
+       },
+       "parts": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       }
+      },
+      "required": [
+       "name",
+       "parent",
+       "rest",
+       "parts"
+      ],
+      "additionalProperties": true
+     }
+    },
+    "hierarchy": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "clips": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "name": {
+        "type": "string"
+       },
+       "duration": {
+        "type": "number"
+       },
+       "loop": {
+        "type": "boolean"
+       },
+       "fps": {
+        "type": "number"
+       },
+       "frames": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "bones": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       },
+       "channels": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       },
+       "phases": {
+        "type": "array"
+       },
+       "contacts": {},
+       "rootMotion": {},
+       "events": {},
+       "kind": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "name",
+       "duration",
+       "loop",
+       "bones",
+       "channels"
+      ],
+      "additionalProperties": true
+     }
+    },
+    "anchors": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "name": {
+        "type": "string"
+       },
+       "node": {
+        "type": "string"
+       },
+       "bone": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "at": {
+        "$ref": "#/$defs/vec3"
+       }
+      },
+      "required": [
+       "name",
+       "bone"
+      ],
+      "additionalProperties": true
+     }
+    },
+    "body": {
+     "type": "object"
+    },
+    "rootMotion": {
+     "type": "object",
+     "properties": {
+      "policy": {
+       "enum": [
+        "in-place",
+        "root"
+       ]
+      },
+      "bone": {
+       "type": "string"
+      },
+      "note": {
+       "$ref": "#/$defs/note"
+      }
+     },
+     "required": [
+      "policy",
+      "bone",
+      "note"
+     ],
+     "additionalProperties": false
+    },
+    "validation": {
+     "type": "object"
+    },
+    "skinWeights": {
+     "type": "object"
+    }
+   },
+   "required": [
+    "convention",
+    "skinning",
+    "restPose",
+    "model",
+    "bones",
+    "hierarchy",
+    "clips",
+    "anchors",
+    "rootMotion"
+   ],
+   "additionalProperties": true
+  },
+  "contractVersion": {
+   "const": 2,
+   "description": "2 for this schema. A contract without it is version 1: rebuild the asset to get version 2."
+  },
+  "asset": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "version": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "description": "The saved whole version this build is (its stored hash equals this source's), else null."
+    },
+    "sourceHash": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/hash"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "sources": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "kilnVersion": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "description": "package.json's version once the owner gives Kiln one; null until then."
+    },
+    "kilnCommit": {
+     "type": "string",
+     "description": "The Kiln commit the build was made with (git rev-parse --short HEAD), with +dirty when code or inputs had uncommitted changes; 'unknown' without git."
+    },
+    "versionNote": {
+     "type": "string",
+     "description": "Only when the source changed since the newest saved version: 'unsaved changes since version N'."
+    }
+   },
+   "required": [
+    "id",
+    "version",
+    "sourceHash",
+    "sources",
+    "kilnVersion",
+    "kilnCommit"
+   ],
+   "additionalProperties": false
+  },
+  "lods": {
+   "type": "object",
+   "properties": {
+    "levels": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "level": {
+        "type": "integer",
+        "minimum": 1
+       },
+       "triangles": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "share": {
+        "type": "number"
+       },
+       "scene": {
+        "type": "string"
+       },
+       "dropped": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       }
+      },
+      "required": [
+       "level",
+       "triangles",
+       "share",
+       "scene",
+       "dropped"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "note": {
+     "$ref": "#/$defs/note"
+    }
+   },
+   "required": [
+    "levels",
+    "note"
+   ],
+   "additionalProperties": false
+  },
+  "materials": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "parts": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "finish": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "texture": {
+      "enum": [
+       "palette",
+       "detail",
+       "baked",
+       "cards"
+      ]
+     },
+     "palette": {
+      "type": "boolean"
+     },
+     "alphaMode": {
+      "enum": [
+       "OPAQUE",
+       "MASK",
+       "BLEND"
+      ]
+     },
+     "transmission": {
+      "type": "number"
+     },
+     "emissive": {
+      "type": "number"
+     },
+     "stateSplit": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Parts of this material that a state lights differently; the runtime gives each its own copy of the material on the first state switch (v2, additive)."
+     }
+    },
+    "required": [
+     "name",
+     "parts",
+     "finish",
+     "texture",
+     "palette",
+     "alphaMode"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "collision": {
+   "type": "object",
+   "properties": {
+    "shape": {
+     "enum": [
+      "box",
+      "capsule",
+      "cylinder",
+      "sphere",
+      "convex"
+     ]
+    },
+    "size": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/vec3"
+      },
+      {
+       "type": "object",
+       "properties": {
+        "radius": {
+         "type": "number"
+        },
+        "height": {
+         "type": "number"
+        }
+       },
+       "required": [
+        "radius"
+       ],
+       "additionalProperties": false
+      },
+      {
+       "type": "number"
+      }
+     ]
+    },
+    "centre": {
+     "$ref": "#/$defs/vec3"
+    },
+    "intent": {
+     "enum": [
+      "static",
+      "dynamic",
+      "character",
+      "trigger"
+     ]
+    },
+    "source": {
+     "enum": [
+      "derived",
+      "declared"
+     ]
+    },
+    "note": {
+     "$ref": "#/$defs/note"
+    }
+   },
+   "required": [
+    "shape",
+    "size",
+    "centre",
+    "intent",
+    "source",
+    "note"
+   ],
+   "additionalProperties": false
+  },
+  "ground": {
+   "type": "object",
+   "description": "v2: a base-origin asset whose lowest point is off y = 0 on purpose (meta.ground). offset: metres from y = 0 to its lowest point (negative: planted into the ground). conventions.origin says the same in words. (|offset| <= 2, checked by the build.)",
+   "properties": {
+    "offset": {
+     "type": "number"
+    },
+    "why": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "offset",
+    "why"
+   ],
+   "additionalProperties": false
+  },
+  "surfaces": {
+   "type": "object",
+   "properties": {
+    "baked": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "part": {
+        "type": "string"
+       },
+       "type": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "color": {
+        "type": [
+         "string",
+         "null"
+        ]
+       }
+      },
+      "required": [
+       "part",
+       "type",
+       "color"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "texture": {
+     "type": [
+      "integer",
+      "null"
+     ]
+    },
+    "declared": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "note": {
+     "$ref": "#/$defs/note"
+    }
+   },
+   "required": [
+    "baked",
+    "texture",
+    "declared",
+    "note"
+   ],
+   "additionalProperties": false
+  },
+  "decals": {
+   "type": "object",
+   "properties": {
+    "drawn": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "declared": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "note": {
+     "$ref": "#/$defs/note"
+    }
+   },
+   "required": [
+    "drawn",
+    "declared",
+    "note"
+   ],
+   "additionalProperties": false
+  },
+  "merged": {
+   "type": "object",
+   "description": "Present when the asset sets meta.merge: 'material' (src/quality.js). Plain static parts that share a material are one node with one primitive; vertex attribute _PART indexes parts, and the node's extras.kilnMerged.ranges gives each part's [first index, index count]. Parts not listed keep their own node.",
+   "required": [
+    "mode",
+    "attribute",
+    "nodes"
+   ],
+   "additionalProperties": false,
+   "properties": {
+    "mode": {
+     "const": "material"
+    },
+    "attribute": {
+     "const": "_PART"
+    },
+    "nodes": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "required": [
+       "node",
+       "material",
+       "parts"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "node": {
+        "type": "string"
+       },
+       "material": {
+        "type": "string"
+       },
+       "parts": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       }
+      }
+     }
+    },
+    "note": {
+     "type": "string"
+    }
+   }
+  },
+  "textures": {
+   "type": "object",
+   "description": "Present only when a texture feature is on (docs/textures.md): meta.uv2 / unwrap: 'unique', meta.wear, meta.normals or a part's detailNormal.",
+   "required": [
+    "note"
+   ],
+   "additionalProperties": false,
+   "properties": {
+    "uv2": {
+     "type": "object",
+     "description": "A unique second UV set: every triangle has its own patch of one square texture.",
+     "required": [
+      "attribute",
+      "size",
+      "padding",
+      "texelsPerMetre"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "attribute": {
+       "const": "TEXCOORD_1"
+      },
+      "size": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "padding": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "texelsPerMetre": {
+       "type": "number",
+       "minimum": 0
+      }
+     }
+    },
+    "wear": {
+     "type": "object",
+     "description": "Baked occlusion, edge wear and dirt on the second UV set (texture kiln_wear: R occlusion, G edge mask, B dirt mask).",
+     "required": [
+      "texture",
+      "texCoord",
+      "size",
+      "channels",
+      "ao",
+      "edges",
+      "dirt",
+      "radius",
+      "width",
+      "emissiveEdges"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "texture": {
+       "type": "string"
+      },
+      "texCoord": {
+       "const": 1
+      },
+      "size": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "channels": {
+       "type": "object",
+       "additionalProperties": {
+        "type": "string"
+       }
+      },
+      "ao": {
+       "type": "number"
+      },
+      "edges": {
+       "type": "number"
+      },
+      "dirt": {
+       "type": "number"
+      },
+      "radius": {
+       "type": "number"
+      },
+      "width": {
+       "type": "number"
+      },
+      "emissiveEdges": {
+       "type": "boolean"
+      }
+     }
+    },
+    "normals": {
+     "type": "object",
+     "description": "Normal maps for detail patterns, on TEXCOORD_0 with the colour; tangents are derived by the viewer.",
+     "required": [
+      "parts",
+      "strength",
+      "tangents"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "parts": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "strength": {
+       "type": "number"
+      },
+      "tangents": {
+       "const": "derived"
+      }
+     }
+    },
+    "note": {
+     "$ref": "#/$defs/note"
+    }
+   }
+  },
+  "simplified": {
+   "type": "object",
+   "description": "Present when the asset sets meta.simplify: N (src/quality.js): the default scene was simplified toward N triangles.",
+   "required": [
+    "asked",
+    "before",
+    "after"
+   ],
+   "additionalProperties": false,
+   "properties": {
+    "asked": {
+     "type": "integer",
+     "minimum": 1
+    },
+    "before": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "after": {
+     "type": "integer",
+     "minimum": 0
+    }
+   }
+  },
+  "provenance": {
+   "type": "object",
+   "properties": {
+    "brief": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/hash"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "style": {
+     "anyOf": [
+      {
+       "type": "object",
+       "properties": {
+        "preset": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "preset"
+       ],
+       "additionalProperties": false
+      },
+      {
+       "type": "object",
+       "properties": {
+        "described": {
+         "$ref": "#/$defs/hash"
+        }
+       },
+       "required": [
+        "described"
+       ],
+       "additionalProperties": false
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "lessonSet": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "models": {
+     "anyOf": [
+      {
+       "type": "object",
+       "properties": {
+        "builder": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "critic": {
+         "type": [
+          "string",
+          "null"
+         ]
+        }
+       },
+       "required": [
+        "builder",
+        "critic"
+       ],
+       "additionalProperties": false
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "job": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "promptHash": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/hash"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "prompt": {
+     "type": "string",
+     "description": "Only when kiln.config.json sets contract.includePrompt: true."
+    },
+    "note": {
+     "$ref": "#/$defs/note"
+    }
+   },
+   "required": [
+    "brief",
+    "style",
+    "lessonSet",
+    "models",
+    "job",
+    "promptHash",
+    "note"
+   ],
+   "additionalProperties": false
+  },
+  "licence": {
+   "type": "object",
+   "properties": {
+    "output": {
+     "const": "no licence chosen yet (see LICENSE.md)"
+    },
+    "thirdParty": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "note": {
+     "$ref": "#/$defs/note"
+    }
+   },
+   "required": [
+    "output",
+    "thirdParty",
+    "note"
+   ],
+   "additionalProperties": false
+  }
+ },
+ "required": [
+  "kiln",
+  "name",
+  "placeholder",
+  "style",
+  "conventions",
+  "size",
+  "bounds",
+  "triangles",
+  "files",
+  "parts",
+  "groups",
+  "joints",
+  "anchors",
+  "options",
+  "states",
+  "effects",
+  "usage",
+  "contractVersion",
+  "asset",
+  "materials",
+  "collision",
+  "provenance",
+  "licence"
+ ],
+ "additionalProperties": false
+}

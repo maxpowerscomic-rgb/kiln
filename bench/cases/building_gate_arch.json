@@ -1,0 +1,52 @@
+{
+  "id": "building_gate_arch",
+  "class": "building_kit",
+  "prompt": "A big steel truss gate arch over a race track start line: two pylons on plinths, a truss across the top with lamp lenses, and three banners hanging from it. It needs options called palette and banners, and anchors called clear_centre and banner_mid.",
+  "references": [],
+  "style": "low-poly",
+  "budget": 11000,
+  "scaleClass": "building",
+  "required": {
+    "parts": [
+      "pylons",
+      "truss",
+      "lamp_lenses"
+    ],
+    "options": [
+      "palette",
+      "banners"
+    ],
+    "joints": [],
+    "anchors": [
+      "clear_centre",
+      "banner_mid"
+    ],
+    "states": [],
+    "minOptions": 0,
+    "minJoints": 0,
+    "minAnchors": 0,
+    "minStates": 0
+  },
+  "handExpect": {
+    "parts": [
+      "pylons",
+      "truss",
+      "banner_mid",
+      "lamp_lenses"
+    ],
+    "options": [
+      "palette",
+      "banners"
+    ],
+    "joints": [],
+    "anchors": [
+      "clear_centre",
+      "banner_mid"
+    ],
+    "states": []
+  },
+  "rig": null,
+  "hand": null,
+  "baseline": null,
+  "note": "Baked asset (detail high): GLB export skipped in the hand tier."
+}

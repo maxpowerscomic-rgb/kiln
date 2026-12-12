@@ -1,17 +1,21 @@
 #!/usr/bin/env node
 /**
  * kiln build <asset|all> [--no-sheet]   build GLB + report (+ contact sheet, with reference row if meta.ref)
+ *   (build --rig: the skinned model only, as <name>.rig.glb + .rig.contract.json + .rig.report.json; the plain files are untouched)
  * kiln look <asset> [--views a,b,c]    contact sheet of the last build
+ * kiln motion <asset> [clip] [--no-build] [--frames=12]  rebuild <name>.rig.glb, then one motion sheet per keyframe clip: <name>.<clip>.motion.png
+ *   (motion --quick: no browser: src/softrender.js draws <name>.<clip>.quick.png; --pose="forearm_l.x=-90,..." --quick draws
+ *    one posed frame, <name>.pose.quick.png. Both modes print the numeric motion checks of src/motioncheck.js.)
  *   (build/look --lods: add one row per level of detail, meta.lods, under the full model)
  * kiln compare <a.glb> <b.glb> ...     side-by-side sheet of any GLBs
  * kiln inspect <file.glb>              size / triangles / parts of any GLB
  * kiln profile <file.glb> [--slices=40] [--part=name]  width of a model at each height
- * kiln snapshot <asset> [--note="why"]  save the current source + model as a new version
+ * kiln snapshot <asset> [--note="why"] [--force]  save the current source + model as a new version (refused when the build has errors, unless --force)
  * kiln versions <asset>                list saved versions
  * kiln restore <asset> <n>             make version n current again (saved as a new version)
  * kiln notes <asset> [--clear]         notes you left in the viewer
  * kiln palette                         write out/palette.png with swatch names
- * kiln contract <asset>                 print the asset's contract (size, parts, joints, anchors, options, usage)
+ * kiln contract <asset>                 print the asset's contract (size, parts, joints, anchors, options, usage; version 2: docs/contract.md)
  * kiln set <asset> key=value ...        choose option values (saved beside the asset) and rebuild
  * kiln variants <asset> [--n=6] [--seed=1]  build random combinations of the asset's options
  * kiln choices <asset> <option>         build one model per choice of an option (others unchanged)
@@ -23,13 +27,23 @@
  * kiln surface-look <id>                re-render a surface's contact sheet from its last bake
  * kiln surface-export <id|all> <folder> [--size=512]  copy a surface or decal sheet, its contract and kiln-surface.js into a game
  * kiln decals <id|all>                  build a decal atlas from surfaces/<id>.decals.kiln.js (named rects in its contract)
+ * kiln evidence list [--asset=<id>] [--job=<id>] | delete --asset=<id>|--job=<id> | export <file>  the review evidence store, jobs/reviews.jsonl (docs/evidence.md)
+ * kiln lessons list | mine | approve|reject|retire|probation <id> --by=<name> | evaluate <A> <B> <results...> | report  the lesson store (docs/lessons.md)
+ * kiln defects count [--by=code,style,model,asset] [--since=<date>] [--top=N]  defects in the evidence store, by code and scope (docs/checks.md)
+ * kiln bench [run|collect|compare|spread|rate|cases]  the benchmark: free hand tier by default; review and generation tiers cost money and need --confirm-paid and KILN_BENCH_PAID=1 (docs/benchmark.md)
+ * kiln build <asset> --timings | --graph   stage times (report.timings is always written); the dependency graph with each node's key; KILN_INCREMENTAL=1 turns on the caches (docs/incremental.md)
+ * kiln engine-check <asset|all> [--engine=three|three-node|godot]  load the built GLB and contract the way a game does and verify what the contract promises (docs/engine-check.md); exit 0 ok, 1 a check failed, 3 engine not installed
+ * kiln kit list | check <id>             a kit's rules (kits/<id>.kit.json): every member built and checked for grid, measurements, origin, names, palette, connectors
+ * kiln exemplars build | find --family=<f> --style=<s> --project=<p> [--n=2] | list  the exemplar index (exemplars/index.json, generated) and compact source-free examples of accepted assets, never across a project boundary the owner has not opened (docs/exemplars.md)
+ * kiln scene list | resolve <id> | build <id> [--glb] [--quick] [--out=<folder>]  assemble scenes/<id>.scene.json by connectors: instances with transforms, one merged GLB, a quick picture
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const OUT = path.join(ROOT, 'out');
+// KILN_OUT_DIR sends build output somewhere else (the smoke tests use a temp folder); unset, it is out/ as always.
+const OUT = process.env.KILN_OUT_DIR ? path.resolve(process.env.KILN_OUT_DIR) : path.join(ROOT, 'out');
 const [cmd, ...rest] = process.argv.slice(2);
 const flags = Object.fromEntries(rest.filter((a) => a.startsWith('--')).map((a) => { const [k, v] = a.slice(2).split('='); return [k, v ?? true]; }));
 const args = rest.filter((a) => !a.startsWith('--'));
@@ -49,16 +63,27 @@ async function build(file, { sheet = true } = {}) {
   const { makeContract } = await import('../src/contract.js');
   const t0 = Date.now();
   const built = await buildAsset(file);
+  const stage = (await import('../src/buildgraph.js')).stageTimer(built.timings);      // stage times: report.timings (always); printed with --timings or in incremental mode
   const name = built.meta.name, glb = path.join(OUT, name + '.glb');
-  await exportGLB(built, glb);
+  await stage('export', () => exportGLB(built, glb));
   await exportTimeline(built, path.join(OUT, name));
-  const report = { ...check(built), glb, ref: built.meta.ref || null, refImages: built.meta.refImages || [], ms: Date.now() - t0 };
+  const report = { ...(await stage('check', async () => check(built))), glb, ref: built.meta.ref || null, refImages: built.meta.refImages || [], ms: Date.now() - t0 };
+  // Contract v2 (docs/contract.md): --contract-rig adds the rig block to the plain build's contract (the skinned model is still kiln build --rig).
+  const cctx = { file, ...(flags['contract-rig'] && await rigBlockFor(built)) };
+  const contract = makeContract(built, report, cctx);   // one contract per build: the gate validates this object and the file below writes it
+  // stage 7: a structured brief's required names (library.json, the item's briefStructured.required) become build checks: missing ones are defects here
+  const required = (await import('../server/first-drafts.js')).requiredFor(name);   // only while briefs: "structured" is on; validated and capped
+  await stage('check', async () => (await import('../src/gates.js')).gateReport(built, report, { contract, required }));   // measured checks and gates (docs/checks.md): report.defects; fail-gated ones (an invalid contract among them) become errors
   report.lods = (built.lods || []).map((L) => ({ level: L.level, share: L.share, tris: L.tris, scene: 'kiln_lod' + L.level, dropped: L.dropped }));
   report.options = built.options.values;
   // A state that changes the shape (through options) is its own model file beside the main one.
   for (const f of fs.readdirSync(OUT)) if (f.startsWith(name + '.state-') && f.endsWith('.glb')) fs.rmSync(path.join(OUT, f));
-  for (const [sn, s] of Object.entries(built.states || {})) if (s.options) { const b2 = await buildAsset(file, { timeline: false, options: { ...built.options.values, ...s.options } }); await exportGLB(b2, path.join(OUT, `${name}.state-${sn}.glb`)); }
-  fs.writeFileSync(path.join(OUT, name + '.contract.json'), JSON.stringify(makeContract(built, report), null, 2));
+  // (incremental mode reuses a state model whose source and option values are the same as in an earlier build: src/buildgraph.js stateModel)
+  await stage('states', async () => { const { stateModel } = await import('../src/buildgraph.js'), inc = (await import('../src/cache.js')).incrementalCache(); for (const [sn, s] of Object.entries(built.states || {})) if (s.options) { const values = { ...built.options.values, ...s.options }, out = path.join(OUT, `${name}.state-${sn}.glb`); await stateModel(file, values, out, async () => { const b2 = await buildAsset(file, { timeline: false, options: values }); await exportGLB(b2, out); }, inc); } });
+  report.timings = stage.timings;
+  { const inc = (await import('../src/cache.js')).incrementalCache(); if (flags.timings || inc) Object.defineProperty(report, 'timingLines', { value: [(await import('../src/buildgraph.js')).timingLine(stage.finish()), ...(inc ? [`  cache ${inc.summary()}${!built.runCache ? '  (run not cached: this build did not look the run up)' : built.runCache.state === 'uncacheable' ? `  (this asset's run is not cached: ${built.runCache.reason})` : ''}`] : [])], enumerable: false, configurable: true }); }
+  stage.finish();
+  fs.writeFileSync(path.join(OUT, name + '.contract.json'), JSON.stringify(contract, null, 2));
   fs.writeFileSync(path.join(OUT, name + '.report.json'), JSON.stringify(report, null, 2));
   if (sheet) {
     fs.rmSync(path.join(OUT, name + '.sheet.png'), { force: true });   // a failed render must never leave the last picture looking current
@@ -66,15 +91,92 @@ async function build(file, { sheet = true } = {}) {
     const rows = [{ label: name, glb, stats: report }];
     if (built.meta.ref && fs.existsSync(built.meta.ref)) rows.push({ label: 'reference: ' + path.basename(built.meta.ref), glb: built.meta.ref });
     if (flags.lods) rows.push(...lodRows(name, glb, report));
-    report.sheet = await renderSheet(rows, path.join(OUT, name + '.sheet.png'), { views: flags.views?.split(","), cell: flags.cell ? +flags.cell : undefined });
+    report.sheet = await stage('sheet', () => renderSheet(rows, path.join(OUT, name + '.sheet.png'), { views: flags.views?.split(","), cell: flags.cell ? +flags.cell : undefined }));
     if (built.meta.ref && fs.existsSync(built.meta.ref)) {
       const { matchScore } = await import('../src/render.js');
       report.match = await matchScore(glb, built.meta.ref);
     }
+    stage.finish();
     fs.writeFileSync(path.join(OUT, name + '.report.json'), JSON.stringify(report, null, 2));
   }
   return report;
 }
+
+/** The contract's rig block for a plain build (--contract-rig): bones, clips and anchors as kiln build --rig would give them. */
+async function rigBlockFor(built) {
+  const { rigSpec, makeRig, checkRig, rigContract } = await import('../src/rig.js'), { readClips } = await import('../src/clips.js');
+  const spec = rigSpec(built), rig = makeRig(built, spec || {}), rc = checkRig(built, rig), cl = readClips(spec?.clips, rig);
+  return { rigged: true, rigAnchors: Object.fromEntries(rig.anchors.map((a) => [a.name, a.bone])),
+    rig: rigContract(rig, { checks: rc.notes, problems: [...rc.errors, ...cl.errors], note: 'from the plain build; the skinned model is written by kiln build --rig' }, { model: `${built.meta.name}.rig.glb` }, cl.clips) };
+}
+
+/**
+ * --rig: the skinned model only, as extra files beside the plain build (which is not touched):
+ * <name>.rig.glb, <name>.rig.contract.json (with a rig block), <name>.rig.report.json, <name>.rig.sheet.png.
+ */
+async function buildRig(file, { sheet = true } = {}) {
+  const { buildAsset } = await import('../src/build.js');
+  const { exportGLB } = await import('../src/export.js');
+  const { check } = await import('../src/check.js');
+  const { makeContract } = await import('../src/contract.js');
+  const { rigSpec, makeRig, checkRig, validateSkinnedGLB, rigContract, tree } = await import('../src/rig.js');
+  const t0 = Date.now();
+  const built = await buildAsset(file, { timeline: false, breakable: false });
+  const name = built.meta.name, glb = path.join(OUT, name + '.rig.glb'), spec = rigSpec(built);
+  if (spec && flags.skinning) spec.skinning = flags.skinning;   // --skinning=smooth|rigid for this build (src/skin.js)
+  const rig = makeRig(built, spec || {}), rc = checkRig(built, rig);
+  if (!spec) rc.warnings.unshift(`rig: ${name} declares no rig (meta.rig or assets/${name}.rig.json); bones come from its joints only`);
+  // borrowed clips (meta.rig.borrow or parts.humanoid({ clips: { borrow } })): retargeted now, from the source's local copy
+  if (spec && (flags.borrow || flags.compare) && !spec.borrow && spec.body) spec.borrow = { from: typeof flags.borrow === 'string' ? flags.borrow : 'kaykit' };   // --borrow / --compare on a body kit
+  if (spec?.borrow) { const { borrowClips } = await import('../src/retarget.js'), b = await borrowClips(rig, spec.borrow); spec.clips = { ...(spec.clips || {}), ...b.clips }; rc.warnings.push(...b.warnings); if (Object.keys(b.used).length) rc.notes.push(`borrowed: ${Object.entries(b.used).map(([k, u]) => `kk_${k} <- ${u.clip}`).join(', ')}`); }
+  const { readClips, bakeClips } = await import('../src/clips.js'), cl = readClips(spec?.clips, rig);
+  const base = check(built), report = { ...base, errors: [...base.errors, ...rc.errors, ...cl.errors], warnings: [...base.warnings, ...rc.warnings, ...cl.warnings], glb, ms: 0 };
+  report.defects = (await import('../src/gates.js')).rigDefects(report);   // rig messages as rig_joint_wrong / skinning_collapse defects (docs/checks.md)
+  if (!rc.errors.length && !cl.errors.length) {
+    await exportGLB(built, glb, { rig, clips: bakeClips(cl.clips, rig) });
+    const v = await validateSkinnedGLB(glb);
+    report.errors.push(...v.problems.map((p) => 'rig: ' + p));
+    if (rig.skinning === 'smooth') {   // deformation numbers for a smooth skin (src/skincheck.js): volume, twist, tear, drift
+      const { loadRig } = await import('../src/rigsample.js'), { skinChecks } = await import('../src/skincheck.js'), sc = skinChecks(await loadRig(glb), { body: rig.body });
+      for (const c of sc.checks) (c.pass ? rc.notes : report.warnings).push(c.pass ? c.text : 'rig: ' + c.text);
+      report.skin = { joints: sc.joints, twist: sc.twist, drift: sc.drift, defects: sc.defects, influences: rig.influences };
+    }
+    report.rig = { bones: rig.bones.length, skins: v.skins.length, joints: v.skins[0]?.joints.length || 0, skinnedPrimitives: v.skinnedPrimitives, vertices: v.vertices, oneBonePerVertex: v.oneBonePerVertex, weightsSumToOne: !v.problems.some((p) => /weights sum/.test(p)), restMatchesMesh: !v.problems.some((p) => /rest pose/.test(p)), noCycles: !rc.errors.some((e) => /loop/.test(e)) && !v.problems.some((p) => /loop/.test(p)), checks: rc.notes, tree: tree(rig), partBone: rig.partBone, anchors: Object.fromEntries(rig.anchors.map((a) => [a.name, a.bone])), clips: cl.clips.map((c) => ({ name: c.name, duration: c.duration, loop: c.loop, bones: c.bones })), animations: v.animations };
+    const borrowed = spec?.borrow && rc.notes.some((x) => /^borrowed:/.test(x)) && (spec.borrow.from || 'kaykit') === 'kaykit';   // clips retargeted from the KayKit pack (third_party/manifest.json)
+    const contract = makeContract(built, report, { file, rigged: true, rigAnchors: Object.fromEntries(rig.anchors.map((a) => [a.name, a.bone])), thirdParty: borrowed ? ['kaykit-adventurers-1.0'] : [] });
+    contract.files = { ...contract.files, model: `${name}.rig.glb`, ...(spec && fs.existsSync(built.file.replace(/\.kiln\.js$/, '.rig.json')) && { rig: `${name}.rig.json` }) };
+    contract.joints = contract.joints.map((j) => ({ ...j, bone: rig.bones.find((b) => b.joint?.part === j.part)?.name, clip: undefined }));
+    contract.parts = contract.parts.map((p) => { const { joint, ...rest } = p; return { ...rest, bone: rig.partBone[p.name] }; });
+    contract.anchors = contract.anchors.map((a) => ({ ...a, bone: rig.anchors.find((x) => x.name === a.name)?.bone }));
+    contract.rig = rigContract(rig, { weightsSumToOne: report.rig.weightsSumToOne, oneBonePerVertex: v.oneBonePerVertex, restMatchesMesh: report.rig.restMatchesMesh, noCycles: report.rig.noCycles, checks: rc.notes, problems: [...rc.errors, ...v.problems] }, { model: `${name}.rig.glb` }, cl.clips);
+    const n = id(name);
+    contract.usage.threejs = [
+      `import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';`,
+      `import { kiln } from './kiln-runtime.js';`,
+      `const ${n} = await kiln.load(new GLTFLoader(), './assets/${name}.rig.glb');   // skinned: ${rig.bones.length} bones, each part follows one bone`,
+      `scene.add(${n});`,
+      `kiln.bone(${n}, '${rig.bones.find((b) => b.name === 'head') ? 'head' : rig.bones.at(-1).name}').rotation.z = 0.2;   // turn a bone: its parts and everything riding them follow`,
+      ...(cl.clips.length
+        ? [`kiln.play(${n}, '${(cl.clips.find((c) => c.loop) || cl.clips[0]).name}');   // a clip (${cl.clips.map((c) => c.name).join(', ')}); kiln.update(dt) each frame. Or: new THREE.AnimationMixer(${n}).clipAction(THREE.AnimationClip.findByName(${n}.animations, '${cl.clips[0].name}')).play()`]
+        : [`const mixer = new THREE.AnimationMixer(${n});   // clips target "<bone>.quaternion"; mixer.update(dt) each frame`]),
+      ...(rig.anchors[0] ? [`kiln.anchor(${n}, '${rig.anchors[0].name}').add(heldThing);   // anchors hang under their bone (${rig.anchors[0].bone})`] : []),
+    ].join('\n');
+    const { orderContract } = await import('../src/contract.js'), final = orderContract(contract);
+    const cg = (await import('../src/gates.js')).contractGate(final);   // the same contract gate as a plain build (contract.schema.json, default fail)
+    report.errors.push(...cg.errors); report.defects.push(...cg.defects);
+    fs.writeFileSync(path.join(OUT, name + '.rig.contract.json'), JSON.stringify(final, null, 2));
+  }
+  report.ms = Date.now() - t0;
+  fs.mkdirSync(OUT, { recursive: true });
+  fs.writeFileSync(path.join(OUT, name + '.rig.report.json'), JSON.stringify(report, null, 2));
+  if (sheet && !report.errors.length) {
+    const { renderSheet } = await import('../src/render.js');
+    report.sheet = await renderSheet([{ label: name + ' (rig)', glb, stats: report }], path.join(OUT, name + '.rig.sheet.png'), { views: flags.views?.split(','), cell: flags.cell ? +flags.cell : undefined });
+    fs.writeFileSync(path.join(OUT, name + '.rig.report.json'), JSON.stringify(report, null, 2));
+  }
+  return report;
+}
+const id = (n) => n.replace(/[^a-zA-Z0-9]+(.)?/g, (_, c) => (c ? c.toUpperCase() : '')).replace(/^(\d)/, '_$1');
 
 /** Build one model per set of option values into out/variants/<name>/, with an index and one sheet of them all. */
 async function buildSet(file, sets, tag) {
@@ -114,9 +216,18 @@ function print(r) {
   if (r.lods?.length) console.log(`      levels: LOD0 ${r.tris} tris${r.lods.map((L) => `, LOD${L.level} ${L.tris} (${Math.round((100 * L.tris) / Math.max(1, r.tris))}%${L.dropped.length ? `, drops ${L.dropped.length} small part${L.dropped.length > 1 ? 's' : ''}` : ''})`).join('')}`);
   for (const e of r.effects || []) console.log(`      fx ${e.type} at ${e.at.join(', ')} size ${e.size}`);
   if (r.breakable) console.log(`      breakable (${r.breakable.material}): ${r.breakable.pieces} pieces, ${r.breakable.bonds} cracks, ${r.breakable.tris} tris in pieces`);
+  if (r.rig) {
+    console.log(`      rig: ${r.rig.skins} skin, ${r.rig.joints} joints, ${r.rig.skinnedPrimitives} skinned meshes, ${r.rig.vertices} vertices (one bone each: ${r.rig.oneBonePerVertex}, weights sum to 1: ${r.rig.weightsSumToOne}, rest pose matches mesh: ${r.rig.restMatchesMesh}, no loops: ${r.rig.noCycles})`);
+    for (const l of r.rig.tree) console.log('        ' + l);
+    console.log(`      anchors: ${Object.entries(r.rig.anchors).map(([a, b]) => a + ' -> ' + b).join(', ') || 'none'}`);
+    for (const c of r.rig.checks) console.log('      ok    ' + c);
+    for (const c of r.rig.clips || []) console.log(`      clip  ${c.name}: ${c.duration} s${c.loop ? ', loops' : ''}, bones ${c.bones.join(', ')}`);
+  }
   if (r.match) console.log(`  match ${r.match.score}/100 vs reference  (silhouette overlap: ${Object.entries(r.match.views).map(([k, v]) => k + ' ' + v + '%').join(', ')}; triangles ${r.match.triRatio}x)`);
   for (const e of r.errors) console.log('  ERROR ' + e);
   for (const w of r.warnings) console.log('  warn  ' + w);
+  for (const l of r.timingLines || []) console.log(l);   // stage times and cache hits: only with --timings or in incremental mode
+  for (const l of r.printLines || []) console.log(l);   // the measured checks' lines (defectLines in src/gates.js); none when checks are off
   console.log(`  glb   ${r.glb}`);
   if (r.sheet) console.log(`  sheet ${r.sheet}`);
 }
@@ -133,8 +244,78 @@ try {
   if (cmd === 'build') {
     const files = args[0] === 'all' || !args.length ? allAssets() : args.map(assetFile);
     let failed = false;
-    for (const f of files) { const r = await build(f, { sheet: !flags['no-sheet'] }); print(r); failed ||= r.errors.length > 0; }
-    process.exitCode = failed ? 1 : 0;
+    if (flags.graph) {      // --graph: the dependency graph (what each node's key hashes, and what it depends on); builds in memory, writes nothing
+      const { buildAsset } = await import('../src/build.js'), { buildGraph, graphText } = await import('../src/buildgraph.js');
+      for (const f of files) { const built = await buildAsset(f, { timeline: false }); console.log(`graph ${built.meta.name}\n${graphText(buildGraph(built))}`); }
+    } else {
+      for (const f of files) { const r = await (flags.rig ? buildRig : build)(f, { sheet: !flags['no-sheet'] }); print(r); failed ||= r.errors.length > 0; }
+      process.exitCode = failed ? 1 : 0;
+    }
+  } else if (cmd === 'motion') motion: {
+    // One motion sheet per keyframe clip: rebuild the skinned model (<name>.rig.*, no contact sheet) unless --no-build,
+    // then play each clip with THREE.AnimationMixer in headless Chrome and write <name>.<clip>.motion.png beside it.
+    const f = assetFile(args[0] || ''), name = path.basename(f).replace('.kiln.js', ''), glb = path.join(OUT, name + '.rig.glb');
+    if (!flags['no-build']) { const r = await buildRig(f, { sheet: false }); print(r); if (r.errors.length) { process.exitCode = 1; throw new Error('the rig build failed; no motion sheet'); } }
+    if (!fs.existsSync(glb)) throw new Error(`no ${glb}; run kiln build ${name} --rig first`);
+    const { loadRig } = await import('../src/rigsample.js'), { checkClip } = await import('../src/motioncheck.js'), model = await loadRig(glb);
+    let body = null; try { body = JSON.parse(fs.readFileSync(path.join(OUT, name + '.rig.contract.json'), 'utf8')).rig?.body || null; } catch { /* no contract: no body checks */ }
+    const numbers = (clip) => { const r = checkClip(model, clip, { body }); for (const k of r.checks) if (!k.pass) console.log(`  warn  ${clip}: ${k.text}`); return r; };
+    if (flags.pose !== undefined) {
+      // one posed frame from front, side and 3/4 (software renderer), for looking at joints
+      const { poseSheet, parsePose } = await import('../src/softrender.js'), file = path.join(OUT, name + '.pose.quick.png');
+      const raw = process.argv.find((a) => a.startsWith('--pose='))?.slice(7) || '';   // the value holds '=' signs, so read it whole
+      if (flags.skins) {
+        // rigid above smooth (or the other way round): the same pose on both skinnings, one model built here and removed
+        const { buildAsset } = await import('../src/build.js'), { exportGLB } = await import('../src/export.js'), { rigSpec, makeRig } = await import('../src/rig.js'), { poseCompare } = await import('../src/softrender.js');
+        const built = await buildAsset(f, { timeline: false, breakable: false }), spec = { ...(rigSpec(built) || {}) }, mine = model.skinning || 'rigid', other = mine === 'smooth' ? 'rigid' : 'smooth';
+        spec.skinning = other; const alt = path.join(OUT, `${name}.rig-${other}.glb`);
+        try { await exportGLB(built, alt, { rig: makeRig(built, spec) }); fs.writeFileSync(file, poseCompare([[model, mine], [await loadRig(alt), other]], parsePose(raw))); } finally { fs.rmSync(alt, { force: true }); }
+      } else fs.writeFileSync(file, poseSheet(model, parsePose(raw)));
+      console.log(`ok    pose ${raw || 'rest'}\n      sheet ${file}`);
+      break motion;
+    }
+    const { inspectGLB } = await import('../src/inspect.js'), { motionSheets, motionProblems } = await import('../src/motion.js');
+    const have = (await inspectGLB(glb)).clips.filter((c) => c.loop !== undefined).map((c) => c.name);
+    const want = args[1] ? [args[1]] : have;
+    if (!want.length) throw new Error(`${name} has no keyframe clips (add "clips" to assets/${name}.rig.json or meta.rig)`);
+    if (flags.compare) {
+      // procedural against borrowed, one sheet per clip kind that has both (kk_<kind>; interact is set against wave)
+      const { compareSheet } = await import('../src/softrender.js'), out = [];
+      for (const kk of want.filter((c) => c.startsWith('kk_'))) {
+        const kind = kk.slice(3), mine = kind === 'interact' ? 'wave' : kind; if (!have.includes(mine)) continue;
+        const A = numbers(mine), B = numbers(kk), file = path.join(OUT, `${name}.compare.${kind}.quick.png`);
+        fs.writeFileSync(file, compareSheet(model, mine, kk, { checksA: A.checks, checksB: B.checks }));
+        console.log(`${A.pass && B.pass ? 'ok   ' : 'CHECK'} ${mine} ${A.defects.length} failed / ${kk} ${B.defects.length} failed\n      sheet ${file}`);
+        out.push({ kind, procedural: A, borrowed: B, file });
+      }
+      if (!out.length) throw new Error(`${name} has no borrowed clips to compare (kiln motion ${name} --compare builds with --borrow; is the KayKit pack there?)`);
+      fs.writeFileSync(path.join(OUT, name + '.compare.json'), JSON.stringify(out, null, 2));
+      break motion;
+    }
+    if (flags.quick) {
+      // no browser: the software renderer, one sheet per clip, with the numeric checks drawn on it
+      const { quickSheet } = await import('../src/softrender.js'), out = [];
+      let failed = false;
+      for (const clip of want) {
+        const r = numbers(clip), file = path.join(OUT, `${name}.${clip}.quick.png`); failed ||= !r.pass;
+        fs.writeFileSync(file, quickSheet(model, { clip, checks: r.checks, ...(flags.frames && { frames: +flags.frames }), skeleton: !!flags.skeleton }));
+        console.log(`${r.pass ? 'ok   ' : 'CHECK'} ${clip}: ${r.duration} s${r.loop ? ', loops' : ''}; ${r.checks.length} checks, ${r.defects.length} failed\n      sheet ${file}`);
+        out.push({ ...r, file });
+      }
+      fs.writeFileSync(path.join(OUT, name + '.motion.json'), JSON.stringify(out, null, 2));
+      process.exitCode = failed ? 1 : 0;
+      break motion;
+    }
+    const res = await motionSheets(glb, want, OUT, name, { ...(flags.frames && { frames: +flags.frames }), ...(flags.tile && { tile: +flags.tile }), ...(flags.trail && { trail: flags.trail }) });
+    let bad = false;
+    for (const r of res) {
+      if (!r.error) { const n = numbers(r.clip); Object.assign(r, { checks: n.checks, defects: n.defects }); bad ||= !n.pass; }
+      const probs = motionProblems(r); bad ||= probs.length > 0;
+      if (!r.error) console.log(`${probs.length ? 'CHECK' : 'ok   '} ${r.clip}: ${r.duration} s${r.loop ? ', loops' : ''}; trail ${r.trail} peak ${r.trailPeakSpeed} m/s at ${Math.round(r.trailPeakAt * 1000)} ms; closest arm to head ${r.minArmToHead === null ? 'n/a' : (r.minArmToHead * 100).toFixed(1) + ' cm'}; lowest point ${(r.lowest * 100).toFixed(1)} cm; last vs first frame ${r.loopCheck.lastVsFirstDeg} deg; mixer run-on ${r.loopCheck.runOnVsQuarterDeg ?? 'n/a'} deg\n      sheet ${r.file}`);
+      for (const p of probs) console.log('  warn  ' + p);
+    }
+    fs.writeFileSync(path.join(OUT, name + '.motion.json'), JSON.stringify(res, null, 2));
+    process.exitCode = bad ? 1 : 0;
   } else if (cmd === 'look') {
     const name = path.basename(assetFile(args[0])).replace('.kiln.js', '');
     const rep = JSON.parse(fs.readFileSync(path.join(OUT, name + '.report.json'), 'utf8'));
@@ -149,14 +330,17 @@ try {
     console.log(await renderSheet(args.map((g) => ({ label: path.basename(g), glb: path.resolve(g) })), out, { views: flags.views?.split(","), cell: flags.cell ? +flags.cell : undefined }));
   } else if (cmd === 'inspect') {
     const { inspectGLB } = await import('../src/inspect.js');
-    console.log(JSON.stringify(await inspectGLB(path.resolve(args[0])), null, 2));
+    const info = await inspectGLB(path.resolve(args[0]));
+    if (info.trisDefaultScene === info.tris) delete info.trisDefaultScene;          // shown beside `tris` only when the file holds more than the default scene draws (levels of detail, breakable pieces)
+    console.log(JSON.stringify(info, null, 2));
   } else if (cmd === 'profile') {
     const { profileGLB } = await import('../src/inspect.js');
     console.log(await profileGLB(path.resolve(args[0]), +(flags.slices || 40), flags.part || null));
   } else if (cmd === 'snapshot') {
-    const { snapshot } = await import('../src/versions.js');
-    const v = snapshot(path.basename(assetFile(args[0])).replace('.kiln.js', ''), { note: flags.note === true ? '' : flags.note || '' });
-    console.log(v ? `saved v${v.label}` : 'no change since the last version');
+    const { snapshotChecked } = await import('../src/versions.js');   // refuses a source whose build has errors, unless --force
+    const res = await snapshotChecked(path.basename(assetFile(args[0])).replace('.kiln.js', ''), { note: flags.note === true ? '' : flags.note || '' }, { force: !!flags.force }), v = res.version;
+    if (res.refused) { console.log(`not saved: the current build has errors (fix them, or save anyway with --force):\n${res.errors.map((e) => '  ' + e).join('\n')}`); process.exitCode = 1; }
+    else console.log(v ? `saved v${v.label}` : 'no change since the last version');
   } else if (cmd === 'versions') {
     const { listVersions } = await import('../src/versions.js');
     for (const v of listVersions(args[0])) console.log(`${(v.draft ? 'draft ' : 'v') + v.label}  (${v.n})  ${v.time}  ${v.tris ?? '?'} tris  ${v.note || ''}`);
@@ -256,6 +440,22 @@ try {
   } else if (['surface', 'surface-look', 'surface-export', 'decals'].includes(cmd)) {
     // Tiling texture sets and decal sheets: see SURFACES.md and surface/.
     await (await import('../surface/cli.js')).main(cmd, args, flags);
+  } else if (cmd === 'evidence') {
+    await (await import('../src/evidence.js')).cli(args, flags);
+  } else if (cmd === 'lessons') {
+    await (await import('../src/lessons.js')).cli(args, flags);
+  } else if (cmd === 'defects') {
+    await (await import('../src/defects.js')).cli(args, flags);
+  } else if (cmd === 'exemplars') {
+    await (await import('../src/exemplars.js')).main(args, flags);
+  } else if (cmd === 'engine-check') {
+    await (await import('../src/enginecheck.js')).main(args, flags);
+  } else if (cmd === 'kit') {
+    await (await import('../src/kit.js')).main(args, flags);
+  } else if (cmd === 'scene') {
+    await (await import('../src/scene.js')).main(args, flags);
+  } else if (cmd === 'bench') {
+    await (await import('../bench/cli.js')).main(args, flags);
   } else if (cmd === 'palette') {
     const { renderPalette } = await import('../src/render.js');
     console.log(await renderPalette(path.join(OUT, 'palette.png')));
@@ -263,7 +463,7 @@ try {
     console.log(fs.readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(2, 24).map((l) => l.replace(/^ \* ?/, '')).join('\n'));
   }
 } catch (e) {
-  console.error('kiln: ' + (e.stack || e.message));
+  console.error('kiln: ' + (e.code === 'KILN_NO_BROWSER' ? e.message : e.stack || e.message));   // the browser message is the whole story; a stack would bury the fix
   process.exitCode = 1;
 } finally {
   // Only close a browser if this run rendered something; importing playwright alone costs ~0.5 s.

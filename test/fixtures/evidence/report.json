@@ -1,0 +1,8 @@
+{
+  "_note": "A build report (out/<id>.report.json) cut down to what the evidence hook reads. The warning carries absolute paths on purpose: the hook must store them relative or blanked.",
+  "name": "fixture_willow",
+  "tris": 8420,
+  "budget": 9000,
+  "errors": [],
+  "warnings": ["curtain: 2 faces coplanar with crown (z-fight risk), see __ROOT__/out/fixture_willow.sheet.png", "texture cache miss at /Users/someone/Library/Caches/kiln/x.bin"]
+}

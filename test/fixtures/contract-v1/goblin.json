@@ -1,0 +1,157 @@
+{
+ "kiln": 1,
+ "name": "goblin",
+ "placeholder": false,
+ "style": "standard",
+ "conventions": {
+  "units": "metres",
+  "up": "+Y",
+  "forward": "+Z",
+  "origin": "centre of the base, resting on y = 0"
+ },
+ "size": {
+  "width": 1.3236,
+  "height": 1.3907,
+  "depth": 0.8532
+ },
+ "bounds": {
+  "min": [
+   -0.6618,
+   0.0001,
+   -0.4153
+  ],
+  "max": [
+   0.6618,
+   1.3908,
+   0.4379
+  ]
+ },
+ "triangles": 3552,
+ "files": {
+  "model": "goblin.glb",
+  "source": "goblin.kiln.js"
+ },
+ "parts": [
+  {
+   "name": "body",
+   "swatch": "green",
+   "finish": "standard",
+   "triangles": 3300,
+   "min": [
+    -0.6618,
+    0.0001,
+    -0.3943
+   ],
+   "max": [
+    0.6618,
+    1.3908,
+    0.4379
+   ]
+  },
+  {
+   "name": "eyes",
+   "swatch": "yellow",
+   "finish": "standard",
+   "triangles": 64,
+   "min": [
+    -0.185,
+    1.11,
+    0.17
+   ],
+   "max": [
+    0.185,
+    1.23,
+    0.29
+   ]
+  },
+  {
+   "name": "mouth",
+   "swatch": "leather_dark",
+   "finish": "standard",
+   "triangles": 28,
+   "min": [
+    -0.18,
+    0.86,
+    0.1458
+   ],
+   "max": [
+    0.18,
+    0.975,
+    0.31
+   ]
+  },
+  {
+   "name": "teeth",
+   "swatch": "bone",
+   "finish": "standard",
+   "triangles": 36,
+   "min": [
+    -0.122,
+    0.875,
+    0.2586
+   ],
+   "max": [
+    0.122,
+    0.94,
+    0.3171
+   ]
+  },
+  {
+   "name": "loincloth",
+   "swatch": "leather",
+   "finish": "standard",
+   "triangles": 28,
+   "min": [
+    -0.25,
+    0.27,
+    -0.37
+   ],
+   "max": [
+    0.25,
+    0.44,
+    0.07
+   ]
+  },
+  {
+   "name": "flap",
+   "swatch": "leather",
+   "finish": "standard",
+   "triangles": 16,
+   "min": [
+    -0.11,
+    0.2187,
+    0.0304
+   ],
+   "max": [
+    0.11,
+    0.4243,
+    0.1143
+   ]
+  },
+  {
+   "name": "belt",
+   "swatch": "leather_dark",
+   "finish": "standard",
+   "triangles": 80,
+   "min": [
+    -0.265,
+    0.385,
+    -0.4153
+   ],
+   "max": [
+    0.265,
+    0.4539,
+    0.0353
+   ]
+  }
+ ],
+ "groups": [],
+ "joints": [],
+ "anchors": [],
+ "options": [],
+ "states": [],
+ "effects": [],
+ "usage": {
+  "threejs": "import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';\nimport { kiln } from './kiln-runtime.js';\nconst goblin = await kiln.load(new GLTFLoader(), './assets/goblin.glb');   // 1.3236 x 1.3907 x 0.8532 m, faces +Z, stands on y = 0\nscene.add(goblin);\nkiln.part(goblin, 'body');   // any part by name"
+ }
+}

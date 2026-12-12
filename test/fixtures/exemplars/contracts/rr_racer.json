@@ -1,0 +1,151 @@
+{
+ "kiln": 1,
+ "name": "rr_racer",
+ "placeholder": false,
+ "style": "racer-royale",
+ "conventions": {
+  "units": "metres"
+ },
+ "size": {
+  "width": 2.2,
+  "height": 1.0,
+  "depth": 4
+ },
+ "bounds": {
+  "min": [
+   -1.1,
+   0,
+   -2
+  ],
+  "max": [
+   1.1,
+   1.0,
+   2
+  ]
+ },
+ "triangles": 1140,
+ "files": {
+  "model": "rr_racer.glb",
+  "source": "rr_racer.kiln.js"
+ },
+ "parts": [
+  {
+   "name": "body",
+   "swatch": "red",
+   "finish": "standard",
+   "triangles": 900,
+   "min": [
+    -1,
+    0.3,
+    -2
+   ],
+   "max": [
+    1,
+    1.0,
+    2
+   ]
+  },
+  {
+   "name": "wheel_left",
+   "swatch": "black",
+   "finish": "standard",
+   "triangles": 120,
+   "min": [
+    -1.1,
+    0,
+    0.8
+   ],
+   "max": [
+    -0.9,
+    0.6,
+    1.6
+   ]
+  },
+  {
+   "name": "wheel_right",
+   "swatch": "black",
+   "finish": "standard",
+   "triangles": 120,
+   "min": [
+    0.9,
+    0,
+    0.8
+   ],
+   "max": [
+    1.1,
+    0.6,
+    1.6
+   ]
+  }
+ ],
+ "groups": [],
+ "joints": [
+  {
+   "part": "wheel_left",
+   "type": "spin",
+   "pivot": [
+    0,
+    0,
+    0
+   ],
+   "axis": [
+    0,
+    1,
+    0
+   ],
+   "range": [
+    0,
+    80
+   ],
+   "clip": "open:wheel_left"
+  },
+  {
+   "part": "wheel_right",
+   "type": "spin",
+   "pivot": [
+    0,
+    0,
+    0
+   ],
+   "axis": [
+    0,
+    1,
+    0
+   ],
+   "range": [
+    0,
+    80
+   ],
+   "clip": "open:wheel_right"
+  }
+ ],
+ "anchors": [],
+ "options": [
+  {
+   "key": "paint",
+   "label": "paint",
+   "on": [
+    "body"
+   ],
+   "choices": [
+    "red",
+    "blue"
+   ],
+   "value": "red"
+  }
+ ],
+ "states": [
+  {
+   "state": "on",
+   "label": "on"
+  },
+  {
+   "state": "off",
+   "label": "off"
+  }
+ ],
+ "effects": [],
+ "usage": {
+  "threejs": "import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';\nexport default ({ box, part }) => [ part('SECRET_SOURCE_LINE', box(1,1,1)) ];  // /Users/someone/private/path.kiln.js"
+ }
+}

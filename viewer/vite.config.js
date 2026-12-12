@@ -8,11 +8,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { ROOT, DIR, state, rename, move, folderOp, trash, validId, readNotes, writeNotes, loadLib, setMeta, chooseStyle } from '../server/library.js';
-import { search, saveRefs, fetchOffered } from '../server/refs.js';
+import { ROOT, DIR, state, rename, move, setProject, folderOp, trash, validId, readNotes, writeNotes, loadLib, setMeta, chooseStyle } from '../server/library.js';
+import { search, saveRefs, fetchOffered, removeRef } from '../server/refs.js';
 import { detectLocal } from '../server/local.js';
 import { startJob, cancelJob, listJobs, onJobEvent, onThinkEvent, getConfig, setConfig, decide, reviewItem, MODELS, EFFORTS } from '../server/agent.js';
 import { listVersions, restore, snapshot, tweaksFile } from '../src/versions.js';
+import { lessonsPanelData } from '../server/lessons-api.js';
 
 const FS_ALLOW = path.resolve(ROOT, '..');          // reference models may live anywhere in the games folder
 const TYPES = { '.glb': 'model/gltf-binary', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.js': 'text/javascript', '.mp4': 'video/mp4' };
@@ -38,7 +39,8 @@ function kiln() {
       (async () => {
         try {
           const { chromium } = await import('playwright-core');
-          const srv = await chromium.launchServer({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
+          const { browserLaunchOptions } = await import('../src/browser.js');
+          const srv = await chromium.launchServer(await browserLaunchOptions(chromium));
           fs.mkdirSync(DIR.out, { recursive: true }); fs.writeFileSync(path.join(DIR.out, '.renderer.json'), JSON.stringify({ ws: srv.wsEndpoint(), pid: process.pid }));
           const stop = () => { try { fs.rmSync(path.join(DIR.out, '.renderer.json'), { force: true }); } catch { /* gone */ } srv.close().catch(() => {}); };
           server.httpServer?.once('close', stop); process.once('exit', stop);
@@ -87,6 +89,7 @@ function kiln() {
         const inside = (base, f) => { const r = path.resolve(f); return r.startsWith(base + path.sep) ? r : null; };
         try {
           const p = u.pathname;
+          if (p === '/api/lessons') return json(lessonsPanelData());   // read-only lessons panel (docs/lessons.md)
           if (p === '/api/state') return json({ ...state(listJobs()), jobs: listJobs(), config: getConfig(), models: [...MODELS, ...(await detectLocal()).map((m) => [m.id, m.name, m.vision ? 'sees' : 'blind'])], efforts: EFFORTS });
           if (p.startsWith('/kiln-replay/')) { const rid = path.basename(p, '.mp4'); return validId(rid) ? file(path.join(DIR.out, 'replays', rid + '.mp4')) : json({ error: 'bad id' }, 400); }
           if (p.startsWith('/kiln-out/variants/')) { const [, , , vid, vf] = p.split('/'); return validId(vid) && /^[\w.-]+\.(glb|json|png)$/.test(vf || '') ? file(path.join(DIR.out, 'variants', vid, vf)) : json({ error: 'bad path' }, 400); }
@@ -111,13 +114,14 @@ function kiln() {
             const b = await body(req), id = b.id;
             if (id !== undefined && !validId(id)) return json({ error: 'bad id' }, 400);
             if (p === '/api/item/rename') { rename(id, b.title); pushState(); return json({ ok: true }); }
+            if (p === '/api/item/project') { setProject(id, b.project ?? null); pushState(); return json({ ok: true }); }   // F-625 { id, project | null (back to the rule) }
             if (p === '/api/item/move') { move(id, b.folder); pushState(); return json({ ok: true }); }
             if (p === '/api/item/style') { setMeta(id, { batch: null, style: null, ...chooseStyle(b.style) }); pushState(); return json({ ok: true }); }
             if (p === '/api/item/delete') { const dest = trash(id); pushState(); return json({ ok: true, movedTo: dest }); }
             if (p === '/api/folder') { folderOp(b.op, b.name, b.to); pushState(); return json({ ok: true }); }
             if (p === '/api/job') { const job = await startJob(b); pushState(); return json(job); }
             if (p === '/api/job/cancel') { cancelJob(b.jobId); return json({ ok: true }); }
-            if (p === '/api/job/decision') { decide(b.jobId, { action: b.action, fixes: b.fixes, note: b.note }); return json({ ok: true }); }
+            if (p === '/api/job/decision') { decide(b.jobId, { action: b.action, fixes: b.fixes, note: b.note, refMode: b.refMode, refsOff: b.refsOff }); return json({ ok: true }); }
             if (p === '/api/config') return json(setConfig(b));
             if (p === '/api/review') { const job = await reviewItem(id); return json(job); }
             if (p === '/api/tweaks') {          // { id, fx: { "<index>": { size, intensity, rate, random, count, color } }, note }
@@ -157,6 +161,7 @@ function kiln() {
               })();
               return json({ ok: true });
             }
+            if (p === '/api/refs/remove') { const dest = removeRef(id, b.file); pushState(); return json({ ok: true, movedTo: dest }); }   // F-624 { id, file }
             if (p === '/api/refs') { const saved = await saveRefs(id, b.refs); pushState(); return json({ ok: true, saved: saved.length }); }
             if (p === '/api/build') { const r = await kilnCli(['build', id, '--no-sheet']); push('kiln:built', { name: id, ...r }); pushState(); return json(r); }
             if (p === '/api/version/save') { const v = snapshot(id, { note: b.note || 'Saved by hand' }); pushState(); return json({ ok: true, version: v }); }
@@ -185,5 +190,14 @@ export default defineConfig({
   root: path.join(ROOT, 'viewer'),
   plugins: [kiln()],
   server: { port: 5191, strictPort: true, fs: { allow: [ROOT, FS_ALLOW] }, watch: { ignored: ['**/out/**', '**/versions/**', '**/.trash/**', '**/jobs/**', '**/refs/**', '**/notes/**', '**/library.json'] } },
-  resolve: { alias: { three: path.join(ROOT, 'node_modules/three'), 'kiln-rapier': RAPIER } },
+  // 'three/addons/*' is a package export, not a folder, so it is pointed at examples/jsm by hand: a folder alias for
+  // 'three' skips the export map and the app failed to start.
+  resolve: {
+    alias: [
+      { find: /^three\/addons\/(.*)$/, replacement: path.join(ROOT, 'node_modules/three/examples/jsm') + '/$1' },
+      { find: /^three$/, replacement: path.join(ROOT, 'node_modules/three/build/three.module.js') },
+      { find: /^three\/(.*)$/, replacement: path.join(ROOT, 'node_modules/three') + '/$1' },
+      { find: 'kiln-rapier', replacement: RAPIER },
+    ],
+  },
 });

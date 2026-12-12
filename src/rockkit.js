@@ -1,7 +1,8 @@
 /**
  * Rock kit: k.rocks.strata (a spire, mesa or boulder stack made of rock beds) and k.rocks.cliff (a tiling canyon wall).
  * Crisp by construction: every bed is a faceted prism, and whole-body facets cut across several beds so the stack
- * reads as one eroded mass. Seeded: same seed, same rock.
+ * reads as one eroded mass. Seeded: same seed, same rock. Every builder takes breakup: true | { amount, facets, depth,
+ * budget } (off by default) to break up large flat faces (Shape.breakup, src/quality.js).
  */
 import { noise3, random } from './detail.js';
 
@@ -9,6 +10,8 @@ export function makeRocks(k) {
   const { Shape, Manifold, box, extrude, union, slab } = k;
   const LVL = { game: { sides: 9, facets: 6, talus: 5, refine: 1, step: 1 / 40 }, high: { sides: 14, facets: 12, talus: 10, refine: 3, step: 1 / 70 } };
 
+  // breakup (src/quality.js): opt-in, true or { amount, facets, depth, budget }; large flat faces get shallow facets and low noise
+  const brk = (shape, b, seed) => (b ? shape.breakup({ seed, ...(typeof b === 'object' ? b : {}) }) : shape);
   // keep the side where n . p <= off (n need not be unit)
   const trim = (m, n, off) => m.trimByPlane([-n[0], -n[1], -n[2]], -off);
 
@@ -20,7 +23,7 @@ export function makeRocks(k) {
    *   joints: vertical cracks cutting through several beds. talus: fallen blocks round the foot. detail: 'game' | 'high'.
    * Returns { rock, talus } shapes (talus may be null), standing on y = 0 and centred on x / z.
    */
-  function strata({ size = [2, 3, 1.8], beds = 7, profile = () => 1, lean = [0, 0], tilt = 0, recess = 0.12, joints = 3, talus, facets, seed = 1, detail = 'high' } = {}) {
+  function strata({ size = [2, 3, 1.8], beds = 7, profile = () => 1, lean = [0, 0], tilt = 0, recess = 0.12, joints = 3, talus, facets, seed = 1, detail = 'high', breakup } = {}) {
     const L = LVL[detail] || LVL.high, r = random(seed), [W, H, D] = size;
     const N = L.sides, base = Array.from({ length: N }, () => 0.86 + r() * 0.2);   // one outline shared by every bed: one body
     let list = Array.isArray(beds) ? beds : Array.from({ length: beds }, (_, i) => ({ h: 0.6 + r() * 0.9, hard: i % 2 === 0 ? r() > 0.15 : r() > 0.8 }));
@@ -65,7 +68,7 @@ export function makeRocks(k) {
       const rr = 0.5 * profile(0) * (0.92 + r() * 0.08) - s * 0.1;
       blocks.push(k.rock([s * 1.3, s * 0.75, s], { seed: seed * 31 + i, facets: detail === 'game' ? 10 : 14, depth: 0.35 }).rot(0, r() * 360, 0).at(Math.cos(a) * W * rr, 0, Math.sin(a) * D * rr));
     }
-    return { rock, talus: blocks.length ? union(...blocks) : null };
+    return { rock: brk(rock, breakup, seed), talus: blocks.length ? union(...blocks) : null };
   }
 
   /**
@@ -79,7 +82,7 @@ export function makeRocks(k) {
    *   step: metres between points along the front (default width / 40 game, / 70 high): the main triangle knob.
    * Returns { wall, talus } (talus: a debris slope plus fallen blocks along the foot, also tiling).
    */
-  function cliff({ width = 40, height = 30, depth, beds = 9, buttresses = 3, alcoves = 2, setback = 0.12, talus = 0.18, joints = 6, step, seed = 1, detail = 'high', dip = 0.035, undulate = 0.025, thin = 0.5 } = {}) {
+  function cliff({ width = 40, height = 30, depth, beds = 9, buttresses = 3, alcoves = 2, setback = 0.12, talus = 0.18, joints = 6, step, seed = 1, detail = 'high', dip = 0.035, undulate = 0.025, thin = 0.5, breakup } = {}) {
     const L = LVL[detail] || LVL.high, r = random(seed), W = width, H = height, Dp = depth ?? Math.max(6, H * 0.3);
     const st = step || W * (detail === 'game' ? 1 / 40 : 1 / 55), N = Math.max(8, Math.round(W / st)), xs = Array.from({ length: N + 1 }, (_, i) => -W / 2 + (i / N) * W);
     const per = (x) => (2 * Math.PI * (x + W / 2)) / W;   // phase that wraps once per tile
@@ -144,7 +147,7 @@ export function makeRocks(k) {
       tal = union(slope, ...blocks);
       tal = new Shape(tal.m.trimByPlane([1, 0, 0], -W / 2).trimByPlane([-1, 0, 0], -W / 2).trimByPlane([0, 1, 0], 0));
     }
-    return { wall, talus: tal, front };
+    return { wall: brk(wall, breakup, seed), talus: tal, front };
   }
 
 
@@ -153,7 +156,7 @@ export function makeRocks(k) {
    * eggs (so every joint melts), then cut with chiselled planes so the faces stay crisp and the overhang undercut. Standing on y = 0, centred on x / z. Returns a Shape.
    *   waist: how thin the pinch is (0.35..0.7 of width), cap: how far the cap overhangs (1.0..1.5 of width), lobes: extra bulges (2).
    */
-  function hoodoo({ height = 6, width = 2, lean = [0, 0], lobes = 2, cap = 1.3, waist = 0.5, seed = 1, tris = 1800, facets = 7, detail } = {}) {
+  function hoodoo({ height = 6, width = 2, lean = [0, 0], lobes = 2, cap = 1.3, waist = 0.5, seed = 1, tris = 1800, facets = 7, detail, breakup } = {}) {
     const r = random(seed), W = width, H = height, items = [];
     const at = (u) => [lean[0] * u * u + (r() - 0.5) * W * 0.12, lean[1] * u * u + (r() - 0.5) * W * 0.12];
     // foot: a broad flared base
@@ -175,7 +178,7 @@ export function makeRocks(k) {
       mm = trim(mm, n, n[0] * cx + n[2] * cz + n[1] * yc + reach);
     }
     m = new Shape(mm).warp((px, py, pz) => { const f = Math.min(1, py / (H * 0.1)), g = W * 0.03; return [px + g * f * (noise3(px / (W * 0.25), py / (H * 0.08), pz / (W * 0.25), seed) - 0.5) * 2, py, pz + g * f * (noise3(px / (W * 0.25) + 5, py / (H * 0.08), pz / (W * 0.25), seed + 1) - 0.5) * 2]; });
-    return new Shape(m.m.trimByPlane([0, 1, 0], 0));
+    return brk(new Shape(m.m.trimByPlane([0, 1, 0], 0)), breakup, seed);
   }
 
   return { strata, cliff, hoodoo };

@@ -38,6 +38,15 @@ export function createStage(canvas) {
   const partMeshes = () => { const m = []; S.ours?.traverse((o) => o.isMesh && !isFxLayer(o) && o.userData.kilnPieceOf === undefined && m.push(o)); return m; };
   const realBox = (m) => { const b = new THREE.Box3(); m.updateMatrixWorld(true); m.traverse((o) => { if (o.isMesh && !isFxLayer(o) && !(S.clay && isUnder(o, S.clay))) b.expandByObject(o); }); return b; };
 
+  /** Only the parts that change are touched, so nothing flashes while the same parts stay named; a reloaded model gets the outline again. */
+  function followParts(names) {
+    const want = new Set([].concat(names || [])); S.followNames = [...want]; S.followLines ||= new Map();
+    for (const [m, l] of S.followLines) if (!want.has(m.name) || !m.parent) { m.remove(l); l.geometry.dispose(); S.followLines.delete(m); }
+    for (const m of partMeshes()) if (want.has(m.name) && !S.followLines.has(m) && m.geometry) {
+      const l = new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry, 35), followMat); l.raycast = () => {}; l.userData.kilnFollow = true; l.renderOrder = 2;
+      m.add(l); S.followLines.set(m, l);
+    }
+  }
   async function load({ glb, ref, timeline, keepView = false }) {
     const token = ++S.token, bust = (u) => u + (u.includes('?') ? '&' : '?') + 't=' + Date.now();
     const get = (u) => (u ? loader.loadAsync(u).then((g) => g.scene).catch(() => null) : null), whole = (u) => (u ? loader.loadAsync(u).catch(() => null) : null);
@@ -55,6 +64,7 @@ export function createStage(canvas) {
       if (S.clay) { S.clay.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.visible = false; } }); ours.add(S.clay); }
     }
     S.fx = ours ? attachFx(ours) : null; S.fx?.setVisible(S.fxOn);
+    for (const l of S.followLines?.values() || []) l.geometry.dispose(); S.followLines = new Map(); if (S.followNames?.length) followParts(S.followNames);
     S.canBreak = !!(ours && kilnBreak.adopt(ours, oursG));            // a breakable item carries its pieces in the same file
     // movable parts: remember each joint, and carry over how far it was open
     const was = S.joints || {}; S.joints = {}; S.state = null; S.stateFrom = null;
@@ -93,6 +103,7 @@ export function createStage(canvas) {
   }
 
   const ghost = new THREE.MeshBasicMaterial({ color: 0xf0a04b, transparent: true, opacity: 0.28, depthWrite: false });
+  const followMat = new THREE.LineBasicMaterial({ color: 0x2fa8ff, transparent: true, opacity: 0.85, depthWrite: false });
   const ghostWire = new THREE.MeshBasicMaterial({ color: 0xffc27a, wireframe: true, transparent: true, opacity: 0.35 });
   function applyMaterials() {
     for (const m of [S.ours, S.ref]) if (m) m.traverse((o) => {
@@ -287,6 +298,8 @@ export function createStage(canvas) {
     setFx(v) { S.fxOn = v; S.fx?.setVisible(v && S.step < 0); },
     resetView() { layout(true); },
     /** Light up one part, or several (an array of names). */
+    /** F-620: a faint outline (edge lines, cool blue, unlike the orange hover glow) on the parts the builder is working on. */
+    follow: followParts,
     highlight(names) { const want = new Set([].concat(names || [])); S.hover = want.size ? new Set(partMeshes().filter((m) => want.has(m.name))) : null; applyMaterials(); },
     partNames() { return partMeshes().map((m) => m.name); },
     select(mesh) { S.picked = mesh; applyMaterials(); },

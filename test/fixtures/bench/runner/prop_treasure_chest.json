@@ -1,0 +1,43 @@
+{
+  "_note": "Recorded shapes: review from a jobs/log.jsonl review row, generate from a create row (treasure_chest_2). Numbers are real log values or sums of them.",
+  "review": [
+    {
+      "score": 77,
+      "models": {
+        "critic": "claude-fable-5-2"
+      },
+      "tokens": 16746,
+      "costUsd": 0.1909,
+      "seconds": 23
+    },
+    {
+      "score": 72,
+      "models": {
+        "critic": "claude-fable-5-2"
+      },
+      "tokens": 16875,
+      "costUsd": 0.0885,
+      "seconds": 26
+    }
+  ],
+  "generate": {
+    "status": "done",
+    "assetId": "treasure_chest_2",
+    "scores": [
+      78,
+      70
+    ],
+    "models": {
+      "builder": "claude-opus-5-5",
+      "critic": "claude-fable-5-2"
+    },
+    "builds": 12,
+    "tokens": 570169,
+    "costUsd": 1.2202,
+    "seconds": 298,
+    "buildValid": true,
+    "triangles": 840,
+    "budget": 900,
+    "outcome": "needs_cleanup"
+  }
+}

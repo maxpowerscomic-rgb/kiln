@@ -1,0 +1,29 @@
+{
+  "id": "dungeon_room",
+  "kit": "dungeon",
+  "about": "A 3 x 3 tile room (6 x 6 m): floor, corners, walls, a door in the north wall, two pillars and two torches. Everything but the floor rows, the first corner and the pillars is attached by connectors.",
+  "rules": { "snap": true, "noOverlap": { "tolerance": 0.05 } },
+  "placements": [
+    { "id": "floor_n", "asset": "dk_floor", "at": [-2, 0, -2], "repeat": { "count": 3, "step": [2, 0, 0] } },
+    { "id": "floor_c", "asset": "dk_floor", "at": [-2, 0, 0], "repeat": { "count": 3, "step": [2, 0, 0] }, "options": { "moss": "patches" } },
+    { "id": "floor_s", "asset": "dk_floor", "at": [-2, 0, 2], "repeat": { "count": 3, "step": [2, 0, 0] } },
+
+    { "id": "corner_nw", "asset": "dk_corner", "at": [-3, 0.2, -3], "rot": 0 },
+    { "id": "wall_n", "asset": "dk_wall", "attach": { "to": "corner_nw", "anchor": "snap_e", "mine": "snap_w" } },
+    { "id": "door_n", "asset": "dk_wall_door", "attach": { "to": "wall_n", "anchor": "snap_e", "mine": "snap_w" }, "state": "open" },
+    { "id": "corner_ne", "asset": "dk_corner", "attach": { "to": "door_n", "anchor": "snap_e", "mine": "snap_s" } },
+    { "id": "wall_e1", "asset": "dk_wall", "attach": { "to": "corner_ne", "anchor": "snap_e", "mine": "snap_w" }, "options": { "moss": "band" } },
+    { "id": "wall_e2", "asset": "dk_wall", "attach": { "to": "wall_e1", "anchor": "snap_e", "mine": "snap_w" } },
+    { "id": "corner_se", "asset": "dk_corner", "attach": { "to": "wall_e2", "anchor": "snap_e", "mine": "snap_s" } },
+    { "id": "wall_s1", "asset": "dk_wall", "attach": { "to": "corner_se", "anchor": "snap_e", "mine": "snap_w" } },
+    { "id": "wall_s2", "asset": "dk_wall", "attach": { "to": "wall_s1", "anchor": "snap_e", "mine": "snap_w" } },
+    { "id": "corner_sw", "asset": "dk_corner", "attach": { "to": "wall_s2", "anchor": "snap_e", "mine": "snap_s" } },
+    { "id": "wall_w1", "asset": "dk_wall", "attach": { "to": "corner_sw", "anchor": "snap_e", "mine": "snap_w" } },
+    { "id": "wall_w2", "asset": "dk_wall", "attach": { "to": "wall_w1", "anchor": "snap_e", "mine": "snap_w" } },
+
+    { "id": "pillar_w", "asset": "dk_pillar", "at": [-2, 0.2, 0], "options": { "shaft": "square" } },
+    { "id": "pillar_e", "asset": "dk_pillar", "at": [2, 0.2, 0] },
+    { "id": "torch_n", "asset": "dk_torch", "attach": { "to": "wall_n", "anchor": "mount_torch", "mine": "mount" }, "state": "lit" },
+    { "id": "torch_s", "asset": "dk_torch", "attach": { "to": "wall_s2", "anchor": "mount_torch", "mine": "mount" }, "options": { "flame": "cyan" }, "state": "lit" }
+  ]
+}

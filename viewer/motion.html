@@ -1,0 +1,176 @@
+<!doctype html>
+<!--
+  Motion sheet for a skinned Kiln model's keyframe clips (kiln motion <asset> [clip]). Opened by src/motion.js, which
+  serves this page, three and the GLB from a local port and saves what window.motionSheet() returns.
+  The clip is played by THREE.AnimationMixer exactly as a game would play it, then sampled at fixed times:
+    - rows of frames from the front, the side and 3/4, each labelled with its time in milliseconds;
+    - phase bars (the clip's "phases") over the time axis;
+    - a motion trail of one bone (even time steps, so dot spacing is speed) from the front and the side;
+    - a speed strip for that bone, and a checks strip: closest arm-to-head distance (red below 1 cm) and the lowest
+      point of the model (red below the ground) for every sample;
+  plus numbers: each bone's quaternion at several times, the first-against-last frame error, and the same times
+  reached by letting the mixer run on through a second loop (so "it loops" is measured, not assumed).
+  Layout and rubric follow the threejs-motion-review skill (contact sheet, phase bars, trail, speed strip).
+-->
+<html><head><meta charset="utf-8">
+<script type="importmap">{ "imports": { "three": "/node_modules/three/build/three.module.js", "three/addons/": "/node_modules/three/examples/jsm/" } }</script>
+</head><body style="margin:0;background:#202024">
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { kiln } from '/runtime/kiln-runtime.js';
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.NeutralToneMapping; renderer.setPixelRatio(1);
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x34343a);
+scene.add(new THREE.HemisphereLight(0xeef3ff, 0x55504a, 1.6));
+const key = new THREE.DirectionalLight(0xfff1dc, 2.2); key.position.set(-1, 2, 2); scene.add(key);
+const fill = new THREE.DirectionalLight(0xbfd4ff, 0.8); fill.position.set(1.5, 0.5, -1); scene.add(fill);
+const grid = new THREE.GridHelper(2, 20, 0x777777, 0x4a4a4a); scene.add(grid);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(4, 4), new THREE.MeshBasicMaterial({ color: 0x2b2b30 })); ground.rotation.x = -Math.PI / 2; ground.position.y = -0.002; scene.add(ground);
+
+const font = (g, size, weight = 400) => { g.font = `${weight} ${size}px ui-monospace, SFMono-Regular, Menlo, monospace`; g.textBaseline = 'top'; };
+const text = (g, s, x, y, color = '#fff', size = 12, weight = 400, align = 'left') => { font(g, size, weight); g.textAlign = align; g.fillStyle = 'rgba(0,0,0,0.55)'; g.fillText(s, x + 1, y + 1); g.fillStyle = color; g.fillText(s, x, y); g.textAlign = 'left'; };
+const r5 = (x) => +x.toFixed(5);
+
+let model = null, url0 = null;
+async function load(url) {
+  if (model && url0 === url) return model;
+  if (model) scene.remove(model);
+  model = await kiln.load(new GLTFLoader(), url); url0 = url; scene.add(model);
+  return model;
+}
+
+/** Vertex index lists (every few vertices) of the parts that follow the given bones. */
+function partsOn(boneTest, step = 2) {
+  const k = model.userData.kiln, out = [];
+  for (const m of Object.values(k.parts)) if (m.isSkinnedMesh && boneTest(m.userData.bone)) { const n = m.geometry.attributes.position.count, idx = []; for (let i = 0; i < n; i += step) idx.push(i); out.push({ m, idx }); }
+  return out;
+}
+function points(list) {
+  const v = new THREE.Vector3(), out = [];
+  for (const { m, idx } of list) for (const i of idx) { m.getVertexPosition(i, v); out.push(v.clone().applyMatrix4(m.matrixWorld)); }
+  return out;
+}
+function closest(a, b) { let d = Infinity; for (const p of a) for (const q of b) { const dx = p.x - q.x, dy = p.y - q.y, dz = p.z - q.z, s = dx * dx + dy * dy + dz * dz; if (s < d) d = s; } return Math.sqrt(d); }
+function lowest() { let y = Infinity; const v = new THREE.Vector3(); for (const m of Object.values(model.userData.kiln.parts)) { if (!m.isSkinnedMesh) continue; const n = m.geometry.attributes.position.count; for (let i = 0; i < n; i += 3) { m.getVertexPosition(i, v); v.applyMatrix4(m.matrixWorld); if (v.y < y) y = v.y; } } return y; }
+
+window.motionSheet = async (url, clipName, { tile = 200, frames, views = ['front', 'side', '3/4'], trail: trailName } = {}) => {
+  await load(url);
+  const k = model.userData.kiln, clip = THREE.AnimationClip.findByName(model.animations, clipName);
+  if (clip && !trailName) trailName = clip.userData?.kilnClip?.trail;
+  if (!clip) return { error: `no clip "${clipName}" in the model (it has: ${model.animations.map((c) => c.name).join(', ') || 'none'})` };
+  const info = clip.userData?.kilnClip || {}, D = clip.duration, loops = info.loop !== false;
+  const mixer = new THREE.AnimationMixer(model), action = mixer.clipAction(clip);
+  action.setLoop(loops ? THREE.LoopRepeat : THREE.LoopOnce, Infinity); action.clampWhenFinished = true; action.play();
+  const at = (t) => { mixer.setTime(t); model.updateMatrixWorld(true); };
+  const bones = k.bones, boneNames = Object.keys(bones), moving = [...new Set(clip.tracks.map((t) => t.name.split('.')[0]))];
+  // the bone to trace: asked for, else the moving bone (not root) whose world position travels furthest
+  const wp = new THREE.Vector3();
+  let trail = trailName && bones[trailName] ? trailName : null;
+  if (!trail) {
+    const path = Object.fromEntries(boneNames.map((b) => [b, 0])), prev = {};
+    for (let i = 0; i <= 48; i++) { at((D * i) / 48); for (const b of boneNames) { bones[b].getWorldPosition(wp); if (prev[b]) path[b] += wp.distanceTo(prev[b]); prev[b] = wp.clone(); } }
+    trail = boneNames.filter((b) => b !== 'root').sort((a, b) => path[b] - path[a])[0];
+  }
+  // a hand's bone sits at the wrist; trace the middle of what it carries instead, so the trail is where the hand is
+  const carried = partsOn((b) => b === trail, 4), trailPoint = () => { const ps = points(carried); if (!ps.length) return bones[trail].getWorldPosition(new THREE.Vector3()); return ps.reduce((s, p) => s.add(p), new THREE.Vector3()).multiplyScalar(1 / ps.length); };
+  const sideSign = /_l$/.test(trail) ? 1 : -1;
+  const CAMS = { front: [0, 0.58, 2.7], side: [sideSign * 2.7, 0.58, 0], '3/4': [sideSign * 1.75, 0.95, 2.05], back: [0, 0.58, -2.7] };
+  const camFor = (v) => { const c = new THREE.PerspectiveCamera(30, 1, 0.01, 20); c.position.set(...CAMS[v]); c.lookAt(0, 0.56, 0); c.updateMatrixWorld(); return c; };
+  const viewName = (v) => (v === 'side' ? `side (${sideSign > 0 ? 'its left' : 'its right'})` : v);
+
+  // sample times: even steps over the clip, first and last included (for a loop the last frame should equal the first)
+  const n = frames || Math.max(8, Math.min(12, Math.round(D / 0.15))), times = Array.from({ length: n + 1 }, (_, i) => (D * i) / n);
+  const cols = times.length, headerH = 44, phaseH = 24, labelW = 0, rowH = tile, trailH = tile + 40, stripH = 70, checkH = 90;
+  const W = cols * tile, H = headerH + phaseH + views.length * rowH + trailH + stripH + checkH;
+  const sheet = document.createElement('canvas'); sheet.width = W; sheet.height = H; const g = sheet.getContext('2d');
+  g.fillStyle = '#1b1b1f'; g.fillRect(0, 0, W, H);
+  renderer.setSize(tile, tile, false);
+
+  // checks per frame: arms against the head (rigid parts can pass through each other), and the ground
+  // arms: the hands, and the far end of each arm (more than 12 cm from its shoulder); the shoulder end of a sleeve sits
+  // right under a big head at rest, so it would always read as touching
+  const head = partsOn((b) => b === 'head', 2), arms = partsOn((b) => /^(forearm|hand)_[lr]$/.test(b), 2);
+  for (const e of partsOn((b) => /^upper_arm_[lr]$/.test(b), 2)) { const piv = bones[e.m.userData.bone].getWorldPosition(new THREE.Vector3()), v = new THREE.Vector3(); e.idx = e.idx.filter((i) => v.fromBufferAttribute(e.m.geometry.attributes.position, i).distanceTo(piv) > 0.12); arms.push(e); }
+  const checks = [];
+  // frames
+  times.forEach((t, i) => {
+    at(t);
+    const c = { t: r5(t), armToHead: head.length && arms.length ? r5(closest(points(arms), points(head))) : null, lowest: r5(lowest()) };
+    checks.push(c);
+    views.forEach((v, r) => {
+      renderer.render(scene, camFor(v));
+      const x = labelW + i * tile, y = headerH + phaseH + r * rowH;
+      g.drawImage(renderer.domElement, x, y, tile, tile);
+      g.strokeStyle = 'rgba(255,255,255,0.10)'; g.strokeRect(x + 0.5, y + 0.5, tile - 1, tile - 1);
+      text(g, `${Math.round(t * 1000)}ms`, x + 6, y + tile - 18, '#fff', 12, 600);
+      if (i === 0) text(g, viewName(v), x + 6, y + 6, 'rgba(255,255,255,0.7)', 11);
+      if (c.armToHead !== null && c.armToHead < 0.01) { g.strokeStyle = '#ff5050'; g.lineWidth = 2; g.strokeRect(x + 1, y + 1, tile - 2, tile - 2); g.lineWidth = 1; }
+    });
+  });
+  // header
+  text(g, `${clip.name}`, 10, 8, '#fff', 17, 700);
+  text(g, `${Math.round(D * 1000)} ms${loops ? ', loops' : ', plays once'} · ${clip.tracks.length} channels · bones: ${moving.join(', ')} · ${n + 1} frames, even steps of ${Math.round((D / n) * 1000)} ms`, 10, 28, 'rgba(255,255,255,0.6)', 11);
+  // phase bars
+  const phases = (info.phases || []), pal = ['#e0533d', '#e2a03f', '#4c9be8', '#54b874', '#9b6ee0', '#d65db1'];
+  const xOf = (t) => labelW + (t / D) * (W - labelW - tile) + tile / 2;      // tile centres line up with their time
+  g.fillStyle = 'rgba(255,255,255,0.04)'; g.fillRect(0, headerH, W, phaseH);
+  phases.forEach((p, i) => { const x0 = xOf(p.t0), x1 = xOf(p.t1); g.fillStyle = pal[i % pal.length]; g.fillRect(x0, headerH + 4, Math.max(2, x1 - x0 - 2), phaseH - 8); text(g, `${p.name} ${Math.round((p.t1 - p.t0) * 1000)}ms`, x0 + 5, headerH + 6, 'rgba(0,0,0,0.85)', 11, 600); });
+  if (!phases.length) text(g, 'no phases declared (clip "phases")', 8, headerH + 6, 'rgba(255,255,255,0.4)', 11);
+
+  // motion trail: dense even samples of the traced point, drawn over a faint frame, front and side
+  const ty = headerH + phaseH + views.length * rowH, dense = 60, tr = [];
+  for (let i = 0; i <= dense; i++) { const t = (D * i) / dense; at(t); tr.push({ t, p: trailPoint() }); }
+  ['front', 'side', '3/4'].forEach((v, j) => {
+    const cam = camFor(v), x = j * (tile + 20);
+    at(times[Math.round(times.length / 3)]); renderer.render(scene, cam);
+    g.globalAlpha = 0.45; g.drawImage(renderer.domElement, x, ty + 30, tile, tile); g.globalAlpha = 1;
+    const sp = tr.map((s) => { const q = s.p.clone().project(cam); return [x + (q.x * 0.5 + 0.5) * tile, ty + 30 + (-q.y * 0.5 + 0.5) * tile]; });
+    g.beginPath(); sp.forEach(([px, py], i) => (i ? g.lineTo(px, py) : g.moveTo(px, py))); g.strokeStyle = 'rgba(255,220,80,0.75)'; g.lineWidth = 1.5; g.stroke(); g.lineWidth = 1;
+    sp.forEach(([px, py], i) => { g.beginPath(); g.arc(px, py, 2.6, 0, Math.PI * 2); g.fillStyle = `hsl(${(i / sp.length) * 270}, 90%, 60%)`; g.fill(); });
+    text(g, viewName(v), x + 6, ty + 34, 'rgba(255,255,255,0.75)', 11);
+  });
+  text(g, `motion trail of ${trail} (what it carries), ${dense + 1} even steps: dot spacing = speed, colour = time (red start, violet end)`, 8, ty + 8, 'rgba(255,255,255,0.8)', 12, 600);
+  // speed strip
+  const sy = ty + trailH, speeds = tr.map((s, i) => (i ? s.p.distanceTo(tr[i - 1].p) / (s.t - tr[i - 1].t) : 0)), vmax = Math.max(...speeds, 1e-6), bw = W / speeds.length;
+  g.fillStyle = 'rgba(255,255,255,0.04)'; g.fillRect(0, sy, W, stripH);
+  speeds.forEach((v, i) => { const h = (v / vmax) * (stripH - 24); g.fillStyle = `hsl(${200 - (v / vmax) * 200}, 80%, 55%)`; g.fillRect(i * bw + 1, sy + stripH - h - 2, bw - 2, h); });
+  text(g, `speed of ${trail} (m/s, peak ${vmax.toFixed(2)} at ${Math.round(tr[speeds.indexOf(vmax)].t * 1000)} ms): flat = held, tall = fast`, 8, sy + 4, 'rgba(255,255,255,0.8)', 12, 600);
+  // checks strip
+  const cy = sy + stripH, minHead = Math.min(...checks.map((c) => c.armToHead ?? Infinity)), minY = Math.min(...checks.map((c) => c.lowest));
+  g.fillStyle = 'rgba(255,255,255,0.04)'; g.fillRect(0, cy, W, checkH);
+  checks.forEach((c, i) => {
+    const x = labelW + i * tile + 8;
+    if (c.armToHead !== null) text(g, `arm-head ${(c.armToHead * 100).toFixed(1)} cm`, x, cy + 30, c.armToHead < 0.01 ? '#ff6b6b' : c.armToHead < 0.025 ? '#ffc24d' : '#8fe3a0', 11);
+    text(g, `lowest y ${(c.lowest * 100).toFixed(1)} cm`, x, cy + 48, c.lowest < -0.005 ? '#ff6b6b' : '#8fe3a0', 11);
+  });
+
+  // loop proof, through the mixer exactly as a game drives it: bone quaternions at fixed times, the last frame against
+  // the first, and the same times reached again by running the mixer on through a second pass of the loop
+  // (angles are measured on the full-precision quaternions; rounded ones are not unit length and read as ~0.3 degrees off)
+  const q = (b) => bones[b].quaternion.toArray(), p = (b) => bones[b].position.toArray();
+  const sampleAt = [0, D * 0.25, D * 0.5, D * 0.75, D].map(r5), poses = {};
+  for (const t of sampleAt) { at(t); poses[t] = Object.fromEntries(moving.map((b) => [b, { q: q(b), p: p(b) }])); }
+  const angle = (a, b) => 2 * Math.acos(Math.min(1, Math.abs(a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3]))) * 180 / Math.PI;
+  const loopErrorDeg = Math.max(0, ...moving.map((b) => angle(poses[0][b].q, poses[sampleAt[4]][b].q)));
+  const loopErrorM = Math.max(0, ...moving.map((b) => Math.max(...poses[0][b].p.map((x, i) => Math.abs(x - poses[sampleAt[4]][b].p[i])))));
+  const changes = Math.max(0, ...moving.map((b) => Math.max(...sampleAt.map((t) => angle(poses[0][b].q, poses[t][b].q)))));
+  // run on: reset to 0 and step the mixer by 1/60 s through 1.25 loops; the pose at 1.25 loops should be the pose at 0.25
+  action.reset().play(); mixer.setTime(0); let run = 0; const target = D * 1.25; while (run < target - 1e-9) { const dt = Math.min(1 / 60, target - run); mixer.update(dt); run += dt; } model.updateMatrixWorld(true);
+  const after = Object.fromEntries(moving.map((b) => [b, q(b)])), runOnErrorDeg = loops ? Math.max(0, ...moving.map((b) => angle(after[b], poses[sampleAt[1]][b].q))) : null;
+  text(g, `checks · closest arm to head ${(minHead * 100).toFixed(1)} cm (red < 1 cm) · lowest point ${(minY * 100).toFixed(1)} cm (red below ground) · last frame vs first ${loopErrorDeg.toFixed(3)} deg / ${(loopErrorM * 1000).toFixed(2)} mm · mixer run on to ${Math.round(target * 1000)} ms vs ${Math.round(D * 250)} ms: ${runOnErrorDeg === null ? 'n/a' : runOnErrorDeg.toFixed(3) + ' deg'}`, 8, cy + 6, 'rgba(255,255,255,0.85)', 11, 600);
+  action.stop(); mixer.uncacheRoot(model);           // stopping the last action puts every bone back where it was (rest)
+  return {
+    clip: clip.name, duration: D, loop: loops, tracks: clip.tracks.map((t) => t.name), bones: moving, trail, times: times.map(r5),
+    checks, minArmToHead: Number.isFinite(minHead) ? r5(minHead) : null, lowest: r5(minY),
+    loopCheck: { lastVsFirstDeg: r5(loopErrorDeg), lastVsFirstM: r5(loopErrorM), runOnTo: r5(target), runOnVsQuarterDeg: runOnErrorDeg === null ? null : r5(runOnErrorDeg) },
+    maxTurnFromStartDeg: r5(changes), poses: Object.fromEntries(Object.entries(poses).map(([t, bs]) => [t, Object.fromEntries(Object.entries(bs).map(([b, v]) => [b, { q: v.q.map(r5), p: v.p.map(r5) }]))])), trailPeakSpeed: r5(vmax), trailPeakAt: r5(tr[speeds.indexOf(vmax)].t),
+    png: sheet.toDataURL('image/png'),
+  };
+};
+window.motionReady = true;
+</script>
+</body></html>

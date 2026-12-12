@@ -1,0 +1,25 @@
+{
+  "_note": "A recorded create job, shaped like the job object in server/agent.js and the jobs/log.jsonl row for willow_tree_v2 (2026-12-02); prompt, brief and research shortened. Reviews are added by the test as the job loop does.",
+  "jobId": "fx7k2m9q",
+  "id": "fixture_willow",
+  "kind": "create",
+  "prompt": "A weeping willow tree for a park scene: a stout forked trunk, a broad crown and a heavy curtain of fronds that sweeps the ground.",
+  "brief": "SUCCESS: stout forked trunk; broad lobed crown; heavy curtain of fronds reaching the ground.\nSIZE: landmark, 12 m tall, budget 9000.\nPLAN: trunk, crown, curtain, inner_fronds.",
+  "research": "Averaged from: weeping willow (Salix babylonica).\nSizes in metres: height 10 to 15; crown width 10 to 14.",
+  "models": { "builder": "claude-opus-5-5", "critic": "claude-fable-5-2" },
+  "oversight": false,
+  "rounds": 2,
+  "started": 1796202000000,
+  "ended": null,
+  "status": "review",
+  "builds": 7,
+  "steps": 41,
+  "cost": 0,
+  "usage": { "input": 0, "cacheWrite": 0, "cacheRead": 0, "output": 0, "local": 0 },
+  "runs": [
+    { "key": "brief", "who": "brief", "model": "claude-fable-5-2", "effort": "low", "seconds": 14, "turns": 1, "promptChars": 5204, "input": 2, "cacheWrite": 16580, "cacheRead": 0, "output": 1417, "costUsd": 0.2228 },
+    { "key": "model", "who": "builder", "model": "claude-opus-5-5", "effort": "high", "seconds": 232, "turns": 33, "promptChars": 9985, "input": 28, "cacheWrite": 62455, "cacheRead": 603491, "output": 28388, "costUsd": 0.5009 }
+  ],
+  "handoffs": [],
+  "reviews": []
+}

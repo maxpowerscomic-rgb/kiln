@@ -1,0 +1,4 @@
+{"type": "review", "assetId": "rr_blade", "defects": [{"code": "thin_part"}, {"code": "z_fighting"}]}
+{"type": "review", "assetId": "rr_blade", "defects": [{"code": "thin_part"}]}
+{"type": "outcome", "assetId": "mo_dagger", "outcome": "rejected"}
+{"type": "review", "assetId": "mo_blade", "defects": []}

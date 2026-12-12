@@ -1,0 +1,41 @@
+# Kiln CI: tests, build smoke and render smoke on Linux and macOS.
+# Written for Slice 1; not yet run on GitHub. Renders use src/browser.js: KILN_CHROME_PATH, else installed Google
+# Chrome (both runner images ship it), else Playwright's Chromium, installed below only when Chrome is missing.
+name: ci
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        node: ['22', '24']
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - name: Browser for renders (only if Google Chrome is missing)
+        shell: bash
+        run: |
+          if [ -x /opt/google/chrome/chrome ] || [ -x "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" ]; then
+            echo "Google Chrome found; using it"
+          elif [ "$RUNNER_OS" = "Linux" ]; then
+            npx playwright-core install --with-deps chromium
+          else
+            npx playwright-core install chromium
+          fi
+      - run: npm test
+      - run: npm run smoke
+      - run: npm run smoke:render
+        env:
+          KILN_DEBUG: '1'

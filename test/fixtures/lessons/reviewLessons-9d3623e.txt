@@ -1,0 +1,1 @@
+const reviewLessons = (id) => REVIEW_LESSONS.split('\n').filter((l) => BOLD.has(styleOf(id).preset) || !/^- (Thickness|Readable at full-asset distance):/.test(l)).join('\n') + (BOLD.has(styleOf(id).preset) ? '' : '\nPart thickness and the size and amount of detail follow the style guide.');

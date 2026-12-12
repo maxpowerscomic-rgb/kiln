@@ -48,6 +48,16 @@
   .brand { padding: 14px 16px 10px; font-weight: 700; letter-spacing: .04em; font-size: 15px; cursor: pointer; }
   .brand span { color: var(--accent); }
   #nav .new { margin: 2px 12px 10px; text-align: center; }
+  .grp { padding: 9px 12px 7px 10px; font-size: 12px; font-weight: 600; color: var(--text, #ddd); display: flex; align-items: center; gap: 6px; cursor: pointer; user-select: none; border-top: 1px solid var(--line); }
+  .grp:hover { background: rgba(255,255,255,.04); } .grp .chev { width: 10px; color: var(--dim); font-size: 10px; } .grp small { margin-left: auto; color: var(--dim); font-weight: 400; }
+  .grp + .folder, .grp.open + .asset { margin-top: 0; }
+  .drefs { margin: 8px 0 2px; } .drefs .drow { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 6px; }
+  .dref { position: relative; display: block; width: 46px; height: 46px; cursor: pointer; } .dref .pic { position: absolute; inset: 0; border-radius: 7px; border: 1px solid var(--line); background: #111 center/cover; transition: opacity .15s; }
+  .dref input { position: absolute; opacity: 0; } .dref .sw { position: absolute; right: -3px; bottom: -3px; width: 22px; height: 12px; border-radius: 7px; background: var(--good); box-shadow: 0 0 0 2px var(--panel); }
+  .dref .sw::after { content: ''; position: absolute; top: 2px; right: 2px; width: 8px; height: 8px; border-radius: 50%; background: #fff; transition: right .15s; }
+  .dref input:not(:checked) ~ .sw { background: #555; } .dref input:not(:checked) ~ .sw::after { right: 12px; } .dref:has(input:not(:checked)) .pic, .dref.dim .pic { opacity: .3; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; } .seg button { background: none; border: 0; color: var(--dim); padding: 5px 10px; font: inherit; font-size: 12px; cursor: pointer; }
+  .seg button + button { border-left: 1px solid var(--line); } .seg button.on { background: var(--accent); color: #1b1206; font-weight: 600; }
   .folder { padding: 10px 12px 4px 16px; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--dim); display: flex; align-items: center; gap: 6px; }
   .folder .more, .asset .more { margin-left: auto; opacity: 0; background: none; border: 0; cursor: pointer; color: var(--dim); padding: 0 4px; font-size: 15px; line-height: 1; }
   .folder:hover .more, .asset:hover .more { opacity: 1; }

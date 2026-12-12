@@ -1,0 +1,25 @@
+{
+  "_note": "Round 1 review, shaped like out/willow_tree_v2.critic.json (fixes shortened).",
+  "run": { "key": "review", "who": "critic", "model": "claude-fable-5-2", "effort": "medium", "seconds": 39, "turns": 3, "promptChars": 12328, "input": 4, "cacheWrite": 22523, "cacheRead": 20606, "output": 3875, "costUsd": 0.385 },
+  "review": {
+    "score": 50, "revise": true,
+    "summary": "Reads as a jellyfish or fringed mushroom: a smooth green cap with thin icicle spikes hanging from its rim.",
+    "fixes": [
+      "curtain: The fronds are narrow spikes about 0.4 m wide with gaps wider than themselves; rebuild them as broad ribbons.",
+      "crown: It is one smooth cap with a sharp rim and a flat dark underside, like a mushroom. Rebuild it from lobes.",
+      "trunk: It is slender for the brief's stout 0.9 m trunk, and the root flare is almost invisible."
+    ],
+    "parts": { "trunk": 3, "crown": 2, "curtain": 2, "inner_fronds": 2 },
+    "focal": "curtain",
+    "weak": [
+      { "part": "curtain", "why": "The fronds are thin, stiff icicle spikes hanging straight from the cap rim with wide gaps." },
+      { "part": "crown", "why": "It is a featureless smooth mushroom cap with a flat dark underside." }
+    ],
+    "holding_back": [
+      { "what": "Fronds are thin spikes, not a weeping curtain", "points": 16, "fix": 0 },
+      { "what": "Crown is a smooth mushroom cap", "points": 12, "fix": 1 },
+      { "what": "Trunk, limbs and root flare too slender", "points": 6, "fix": 2 }
+    ],
+    "followup": []
+  }
+}

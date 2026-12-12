@@ -1,9 +1,10 @@
 /**
- * Headless renders: contact sheets and comparisons. Uses the installed Google
- * Chrome through playwright-core (GPU accelerated), and serves files to the page
+ * Headless renders: contact sheets and comparisons. Uses Chrome (chosen by src/browser.js)
+ * through playwright-core (GPU accelerated), and serves files to the page
  * through request interception, so there is no server to manage.
  */
 import { chromium } from 'playwright-core';
+import { launchBrowser, useWarmRenderer } from './browser.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -23,13 +24,15 @@ const origin = () => new Promise((ok) => {
 const fsBase = async () => `${await origin()}/fs-${token}`;
 // The app server keeps one Chrome running and writes its address here; connecting takes ~0.1 s instead of ~2 s to launch.
 const WARM = path.join(ROOT, 'out', '.renderer.json');
+// Content caches (texture bakes). KILN_CACHE_DIR moves them out of out/ (the tests use it); unset, they stay in out/ as before.
+const CACHE = process.env.KILN_CACHE_DIR ? path.resolve(process.env.KILN_CACHE_DIR) : path.join(ROOT, 'out');
 
 const MIME = { '.js': 'text/javascript', '.html': 'text/html', '.glb': 'model/gltf-binary', '.png': 'image/png', '.json': 'application/json', '.css': 'text/css' };
 
 async function getPage() {
   if (page) return page;
-  try { const { ws } = JSON.parse(fs.readFileSync(WARM, 'utf8')); browser = await chromium.connect(ws, { timeout: 1500 }); remote = true; } catch { browser = null; remote = false; }
-  if (!browser) browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
+  try { if (!useWarmRenderer()) throw 0; const { ws } = JSON.parse(fs.readFileSync(WARM, 'utf8')); browser = await chromium.connect(ws, { timeout: 1500 }); remote = true; } catch { browser = null; remote = false; }
+  if (!browser) browser = await launchBrowser(chromium);
   page = await browser.newPage({ viewport: { width: 800, height: 600 } });
   page.on('pageerror', (e) => console.error('[render page] ' + e.message));
   if (process.env.KILN_DEBUG) page.on('console', (m) => console.error('[render page] ' + m.text()));
@@ -57,7 +60,7 @@ export async function renderSheet(rows, outFile, { views, cell = 260 } = {}) {
 
 /** Draw a model's textures (see src/render/bake.js). Cached by content, so an unchanged model is not drawn twice. */
 export async function bakeTextures(job, data) {
-  const dir = path.join(ROOT, 'out', '.bake'), key = crypto.createHash('sha1').update(JSON.stringify(job)).update(Buffer.from(data.buffer)).update(fs.readFileSync(path.join(ROOT, 'src/render/bake.js'))).digest('hex').slice(0, 16);
+  const dir = path.join(CACHE, '.bake'), key = crypto.createHash('sha1').update(JSON.stringify(job)).update(Buffer.from(data.buffer)).update(fs.readFileSync(path.join(ROOT, 'src/render/bake.js'))).digest('hex').slice(0, 16);
   const file = (n) => path.join(dir, `${key}.${n}.jpg`), names = ['color', 'normal', 'orm'];
   fs.mkdirSync(dir, { recursive: true });
   if (!names.every((n) => fs.existsSync(file(n)))) {
@@ -90,7 +93,7 @@ export async function matchScore(glb, refGlb) {
 
 /** Draw the texture set for cut-out cards (see src/cards.js and src/render/cardbake.js). Cached by content. Returns { color (RGBA png), normal, orm (jpeg), preview (png on magenta) }. */
 export async function bakeCardTextures(job, data) {
-  const dir = path.join(ROOT, 'out', '.bake'), key = crypto.createHash('sha1').update(JSON.stringify(job)).update(Buffer.from(data.buffer)).update(fs.readFileSync(path.join(ROOT, 'src/render/cardbake.js'))).update(fs.readFileSync(path.join(ROOT, 'src/render/bake.js'))).digest('hex').slice(0, 16);
+  const dir = path.join(CACHE, '.bake'), key = crypto.createHash('sha1').update(JSON.stringify(job)).update(Buffer.from(data.buffer)).update(fs.readFileSync(path.join(ROOT, 'src/render/cardbake.js'))).update(fs.readFileSync(path.join(ROOT, 'src/render/bake.js'))).digest('hex').slice(0, 16);
   const file = (n, e) => path.join(dir, `card-${key}.${n}.${e}`), names = [['color', 'png'], ['alpha', 'png'], ['normal', 'jpg'], ['orm', 'jpg']];
   fs.mkdirSync(dir, { recursive: true });
   if (!names.every(([n, e]) => fs.existsSync(file(n, e)))) {

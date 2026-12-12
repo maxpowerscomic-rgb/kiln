@@ -1,0 +1,35 @@
+{
+  "id": "foliage_bush",
+  "class": "foliage",
+  "prompt": "A stylized bush",
+  "references": [],
+  "style": "toon",
+  "budget": 3000,
+  "scaleClass": "prop",
+  "required": {
+    "parts": [],
+    "options": [],
+    "joints": [],
+    "anchors": [],
+    "states": [],
+    "minOptions": 0,
+    "minJoints": 0,
+    "minAnchors": 0,
+    "minStates": 0
+  },
+  "handExpect": {
+    "parts": [
+      "crown_core",
+      "stems"
+    ],
+    "options": [
+      "colour"
+    ],
+    "joints": [],
+    "anchors": [],
+    "states": []
+  },
+  "rig": null,
+  "hand": null,
+  "baseline": null
+}

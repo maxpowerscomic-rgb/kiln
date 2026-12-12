@@ -56,7 +56,7 @@ function compact(g, idx) {
   return r;
 }
 
-function simplifyPart(g, share, maxErr, keepWhole, permissive) {
+export function simplifyPart(g, share, maxErr, keepWhole, permissive) {
   const idx = Uint32Array.from(g.index.array), tris = idx.length / 3;
   if (tris <= 8) return g;
   const P = new Float32Array(g.attributes.position.array), N = g.attributes.normal?.array, UV = g.attributes.uv?.array, n = P.length / 3;

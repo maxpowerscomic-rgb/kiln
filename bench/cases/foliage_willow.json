@@ -1,0 +1,54 @@
+{
+  "id": "foliage_willow",
+  "class": "foliage",
+  "prompt": "a weeping willow tree",
+  "references": [],
+  "style": "low-poly",
+  "budget": 3000,
+  "scaleClass": "building",
+  "required": {
+    "parts": [],
+    "options": [],
+    "joints": [],
+    "anchors": [],
+    "states": [],
+    "minOptions": 0,
+    "minJoints": 0,
+    "minAnchors": 0,
+    "minStates": 0
+  },
+  "handExpect": {
+    "parts": [
+      "trunk",
+      "crown",
+      "curtains"
+    ],
+    "options": [
+      "curtain_length",
+      "foliage"
+    ],
+    "joints": [],
+    "anchors": [
+      "trunk_base"
+    ],
+    "states": [
+      "summer",
+      "autumn"
+    ]
+  },
+  "rig": null,
+  "hand": "willow_tree",
+  "baseline": {
+    "source": "jobs/log.jsonl",
+    "matchedOn": "first 120 characters of the prompt",
+    "assetId": "willow_tree",
+    "scores": [
+      64,
+      61,
+      61,
+      62
+    ],
+    "costUsd": 2.3652,
+    "seconds": 607
+  }
+}

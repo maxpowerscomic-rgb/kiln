@@ -1,0 +1,41 @@
+{
+  "asset": "barrel",
+  "files": {
+    "glb": true,
+    "contract": true
+  },
+  "triangles": 340,
+  "bounds": {
+    "min": [
+      -0.1005,
+      0,
+      -0.1005
+    ],
+    "max": [
+      0.1005,
+      0.2117,
+      0.1005
+    ]
+  },
+  "glbBounds": {
+    "min": [
+      -0.1005,
+      0,
+      -0.1005
+    ],
+    "max": [
+      0.1005,
+      0.2117,
+      0.1005
+    ]
+  },
+  "parts": [
+    "body",
+    "hoop_top",
+    "hoop_bottom",
+    "bung"
+  ],
+  "anchors": [],
+  "joints": [],
+  "materials": 1
+}

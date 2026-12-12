@@ -1,0 +1,48 @@
+{
+  "id": "weapon_short_sword",
+  "class": "weapon_tool",
+  "prompt": "A short sword in the house style: steel blade with a central groove, a brass crossguard, a leather-wrapped grip with wood grain showing at the ends, and a ruby pommel gem that glows faintly.",
+  "references": [],
+  "style": "low-poly",
+  "budget": 800,
+  "scaleClass": "handheld",
+  "required": {
+    "parts": [
+      "crossguard"
+    ],
+    "options": [],
+    "joints": [],
+    "anchors": [],
+    "states": [],
+    "minOptions": 0,
+    "minJoints": 0,
+    "minAnchors": 0,
+    "minStates": 0
+  },
+  "handExpect": {
+    "parts": [
+      "blade_front",
+      "crossguard",
+      "grip_wrap",
+      "pommel_gem"
+    ],
+    "options": [],
+    "joints": [],
+    "anchors": [
+      "grip"
+    ],
+    "states": []
+  },
+  "rig": null,
+  "hand": "short_sword_b",
+  "baseline": {
+    "source": "jobs/log.jsonl",
+    "matchedOn": "first 120 characters of the prompt",
+    "assetId": "a_short_sword_in",
+    "scores": [
+      74
+    ],
+    "costUsd": 3.1927,
+    "seconds": 797
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "_note": "Round 2 review of the same asset, shaped like out/willow_tree_new.critic.json and the matching jobs/blockers.jsonl rows (shortened).",
+  "run": { "key": "review", "who": "critic", "model": "claude-fable-5-2", "effort": "medium", "seconds": 41, "turns": 3, "promptChars": 13980, "input": 4, "cacheWrite": 9120, "cacheRead": 40211, "output": 3410, "costUsd": 0.2911 },
+  "builderRun": { "key": "revise", "who": "builder", "model": "claude-opus-5-5", "effort": "medium", "seconds": 106, "turns": 4, "promptChars": 24131, "input": 6, "cacheWrite": 33639, "cacheRead": 76333, "output": 15209, "costUsd": 0.2451 },
+  "review": {
+    "score": 62, "revise": true,
+    "summary": "The curtain is now a broad ribbon fall, but the crown is still a smooth cap and the trunk stays thin.",
+    "fixes": [
+      "crown: Build the crown from 7 to 9 egg lobes with smooth 0.3 so the scallops survive.",
+      "trunk: Thicken the trunk to 0.9 m at the base with a root flare of four pills."
+    ],
+    "parts": { "trunk": 3, "crown": 2, "curtain": 4, "inner_fronds": 3 },
+    "focal": "curtain",
+    "weak": [ { "part": "crown", "why": "Still a smooth cap with no readable lobes." } ],
+    "holding_back": [
+      { "what": "Crown is a smooth mushroom cap", "points": 12, "fix": 0 },
+      { "what": "Trunk, limbs and root flare too slender", "points": 6, "fix": 1 }
+    ],
+    "followup": [
+      { "what": "Fronds are thin spikes, not a weeping curtain", "status": "fixed", "why": "Broad ribbons now reach the ground.", "diagnosis": null, "discrepancy": "" },
+      { "what": "Crown is a smooth mushroom cap", "status": "not_fixed", "why": "The large lobes melted into a plain bowl.", "diagnosis": "unclear_fix", "discrepancy": "Smaller balls with less smoothing are needed for the scallops to survive." },
+      { "what": "Trunk, limbs and root flare too slender", "status": "partly", "why": "The base is stouter; the limbs are still sticks.", "diagnosis": null, "discrepancy": "" }
+    ]
+  }
+}

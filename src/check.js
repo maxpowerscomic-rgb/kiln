@@ -5,6 +5,9 @@
 import * as THREE from 'three';
 import { TIERS, SURFS } from './surfs.js';
 
+/** What the overlap test below measured for a built asset, so src/gates.js can code the same findings without measuring again. */
+export const measured = new WeakMap();
+
 export function check(built) {
   const tier = TIERS[built.meta.detail || 'game'];
   const errors = [], warnings = [], { meta, parts } = built;
@@ -22,7 +25,9 @@ export function check(built) {
   if (tier === TIERS.game && !built.baked && tiny.length > 6) warnings.push(`${tiny.length} parts are under 2.5% of the object's size (${tiny.slice(0, 5).map((p) => p.name).join(', ')}...); detail that small does not read, so drop or merge it`);
   // meta.origin: 'base' (default, stands on y=0) or 'grip' (held props: origin where the hand holds it)
   if ((meta.origin || 'base') === 'base') {
-    if (Math.abs(bb.min.y) > 0.002) warnings.push(`base sits at y=${bb.min.y.toFixed(3)} (should rest on y=0)`);
+    // meta.ground { offset, why }: a base that is off y = 0 on purpose (rides on rails, planted into the soil); src/gates.js checkGround fails anything else
+    const g = groundOf(meta), want = g.ok ? g.offset : 0;
+    if (Math.abs(bb.min.y - want) > 0.002) warnings.push(`base sits at y=${bb.min.y.toFixed(3)} (should rest on y=${g.ok && g.offset ? want.toFixed(3) + ', its declared meta.ground offset' : '0'})`);
     const cx = (bb.min.x + bb.max.x) / 2, cz = (bb.min.z + bb.max.z) / 2;
     if (Math.hypot(cx, cz) > Math.max(size.x, size.z) * 0.15) warnings.push(`pivot is off-centre by (${cx.toFixed(3)}, ${cz.toFixed(3)})`);
   }
@@ -93,6 +98,7 @@ export function check(built) {
   })());
   const inside = (pt, f) => { const e = (u, v) => tri.m.subVectors(v, u).cross(tri.n.subVectors(pt, u)).dot(f.n) >= -1e-9; return e(f.a, f.b) && e(f.b, f.c) && e(f.c, f.a); };
   const surface = (p) => faces(p).reduce((s2, f) => s2 + f.area, 0);
+  const pairs = []; measured.set(built, { pairs, overlapSkipped: !(parts.length > 1 && tris <= 20000) });
   if (parts.length > 1 && tris <= 20000) for (let i = 0; i < parts.length; i++) for (let k = i + 1; k < parts.length; k++) {
     const A = parts[i], B = parts[k];
     if (!A.geometry.boundingBox.clone().expandByScalar(0.0005).intersectsBox(B.geometry.boundingBox)) continue;
@@ -105,10 +111,12 @@ export function check(built) {
     }
     shared /= 2;
     const small = Math.min(surface(A), surface(B));
+    const pair = { a: A.name, b: B.name, shared, sharedLimit: Math.max(small * 0.03, big * big * 0.0008), inside: null, small: null, big: null }; pairs.push(pair);
     if (shared > Math.max(small * 0.03, big * big * 0.0008)) warnings.push(`${A.name} and ${B.name} share a surface (about ${(shared * 1e4).toFixed(0)} cm2 in the same plane): it will flicker. Move one of them 2 to 5 mm in or out, or cut the overlap away`);
     // swallowed parts: how much of the smaller part's volume is inside the other
     try {
       const va = A.volume, vb = B.volume, inter = A.shape.m.intersect(B.shape.m).volume(), smallV = Math.min(va, vb), who = va <= vb ? [A, B] : [B, A];
+      if (smallV > 0) Object.assign(pair, { inside: inter / smallV, small: who[0].name, big: who[1].name });
       if (smallV > 0 && inter / smallV > 0.97) warnings.push(`${who[0].name} is entirely inside ${who[1].name}, so it cannot be seen. Move it out, or cut an opening for it`);
     } catch { /* an invalid solid is reported above */ }
   }
@@ -134,4 +142,15 @@ export function check(built) {
     ...(built.baked && { baked: { texture: built.baked.job.size, pixelsPerMetre: built.baked.pixelsPerMetre, pieces: built.baked.charts } }), detail: built.meta.detail || 'game',
     errors, warnings,
   };
+}
+
+/**
+ * meta.ground: { offset, why } declares that a base-origin asset's lowest point is `offset` metres from y = 0 on purpose
+ * (positive: it rides above the ground, e.g. wheels on rails; negative: planted into it). Without it the base rests on y = 0.
+ * Returns { ok, offset, why, problem }: ok false with a problem when it is declared wrongly.
+ */
+export function groundOf(meta = {}) {
+  const g = meta.ground; if (g == null) return { ok: true, offset: 0, why: null, declared: false };
+  if (typeof g !== 'object' || !Number.isFinite(g.offset) || Math.abs(g.offset) > 2 || typeof g.why !== 'string' || !g.why.trim()) return { ok: false, offset: 0, why: null, declared: true, problem: 'meta.ground must be { offset: <metres, -2..2>, why: \'<reason>\' }' };
+  return { ok: true, offset: g.offset, why: g.why.trim().slice(0, 200), declared: true };
 }

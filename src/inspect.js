@@ -32,9 +32,13 @@ export async function profileGLB(file, slices = 40, part = null) {
 }
 
 export async function inspectGLB(file) {
-  const doc = await new NodeIO().read(file);
+  const { ALL_EXTENSIONS } = await import('@gltf-transform/extensions');
+  const doc = await new NodeIO().registerExtensions(ALL_EXTENSIONS).read(file);
   const root = doc.getRoot(), scene = root.getDefaultScene() || root.listScenes()[0];
   const b = getBounds(scene);
+  // `tris` counts every mesh in the file (levels of detail, breakable pieces); trisDefaultScene only what the default scene draws
+  let defaultTris = 0;
+  scene.traverse((node) => { const mesh = node.getMesh(); if (mesh) for (const p of mesh.listPrimitives()) { const i = p.getIndices(); defaultTris += (i ? i.getCount() : p.getAttribute('POSITION').getCount()) / 3; } });
   const parts = [];
   for (const node of root.listNodes()) {
     const mesh = node.getMesh(); if (!mesh) continue;
@@ -43,7 +47,12 @@ export async function inspectGLB(file) {
   }
   return {
     file, size: b.max.map((v, i) => +(v - b.min[i]).toFixed(4)), min: b.min.map((v) => +v.toFixed(4)), max: b.max.map((v) => +v.toFixed(4)),
-    tris: parts.reduce((s, p) => s + p.tris, 0), parts,
+    tris: parts.reduce((s, p) => s + p.tris, 0), trisDefaultScene: defaultTris, parts,
     materials: root.listMaterials().map((m) => m.getName()), animations: root.listAnimations().map((a) => a.getName()),
+    // Each animation's length (its last key time), channel count and the nodes it moves; extras.kilnClip says if it loops.
+    clips: root.listAnimations().map((a) => { const ch = a.listChannels(), end = Math.max(0, ...a.listSamplers().map((s) => { const i = s.getInput(); return i ? i.getMax([])[0] : 0; })); return { name: a.getName(), duration: +end.toFixed(4), channels: ch.length, targets: [...new Set(ch.map((c) => `${c.getTargetNode()?.getName()}.${c.getTargetPath()}`))], ...(a.getExtras()?.kilnClip && { loop: !!a.getExtras().kilnClip.loop }) }; }),
+    // Skinned models (kiln build --rig): each skin with its joints in order, each joint's parent, and the root joint.
+    skins: root.listSkins().map((s) => { const js = s.listJoints(), set = new Set(js); return { name: s.getName(), skeleton: s.getSkeleton()?.getName() || null, joints: js.length, bones: js.map((j) => ({ name: j.getName(), parent: set.has(j.getParentNode()) ? j.getParentNode().getName() : null })), skinnedMeshes: root.listNodes().filter((n) => n.getSkin() === s).length }; }),
+    joints: root.listSkins().reduce((n, s) => n + s.listJoints().length, 0),
   };
 }

@@ -1,0 +1,201 @@
+{
+  "kiln": 1,
+  "name": "par_fx_states",
+  "placeholder": false,
+  "style": "standard",
+  "conventions": {
+    "units": "metres",
+    "up": "+Y",
+    "forward": "+Z",
+    "origin": "centre of the base, resting on y = 0"
+  },
+  "size": {
+    "width": 1.1,
+    "height": 0.95,
+    "depth": 0.8
+  },
+  "bounds": {
+    "min": [
+      -0.5,
+      0,
+      -0.4
+    ],
+    "max": [
+      0.6,
+      0.95,
+      0.4
+    ]
+  },
+  "triangles": 36,
+  "files": {
+    "model": "par_fx_states.glb",
+    "source": "par_fx_states.kiln.js"
+  },
+  "parts": [
+    {
+      "name": "body",
+      "swatch": "wood",
+      "finish": "standard",
+      "triangles": 12,
+      "min": [
+        -0.5,
+        0,
+        -0.4
+      ],
+      "max": [
+        0.5,
+        0.8,
+        0.4
+      ]
+    },
+    {
+      "name": "lid",
+      "swatch": "wood",
+      "finish": "standard",
+      "triangles": 12,
+      "min": [
+        -0.5,
+        0.8,
+        -0.4
+      ],
+      "max": [
+        0.5,
+        0.95,
+        0.4
+      ],
+      "joint": {
+        "type": "hinge",
+        "pivot": [
+          0,
+          0.8,
+          -0.4
+        ],
+        "axis": [
+          1,
+          0,
+          0
+        ],
+        "range": [
+          0,
+          -100
+        ],
+        "clip": "open:lid"
+      }
+    },
+    {
+      "name": "lamp",
+      "swatch": "yellow",
+      "finish": "glow",
+      "triangles": 12,
+      "min": [
+        0.5,
+        0.3,
+        -0.05
+      ],
+      "max": [
+        0.6,
+        0.4,
+        0.05
+      ]
+    }
+  ],
+  "groups": [],
+  "joints": [
+    {
+      "part": "lid",
+      "type": "hinge",
+      "pivot": [
+        0,
+        0.8,
+        -0.4
+      ],
+      "axis": [
+        1,
+        0,
+        0
+      ],
+      "range": [
+        0,
+        -100
+      ],
+      "clip": "open:lid"
+    }
+  ],
+  "anchors": [
+    {
+      "name": "top",
+      "node": "anchor_top",
+      "at": [
+        0,
+        0.97,
+        0
+      ],
+      "rot": [
+        0,
+        90,
+        0
+      ]
+    }
+  ],
+  "options": [
+    {
+      "key": "size",
+      "label": "size",
+      "on": [
+        "lid"
+      ],
+      "choices": [
+        "small",
+        "big"
+      ],
+      "value": "small"
+    }
+  ],
+  "states": [
+    {
+      "state": "open",
+      "label": "open",
+      "joints": {
+        "lid": 1
+      }
+    },
+    {
+      "state": "lit",
+      "label": "lit",
+      "glow": {
+        "lamp": 2
+      }
+    },
+    {
+      "state": "big",
+      "label": "big",
+      "options": {
+        "size": "big"
+      },
+      "model": "par_fx_states.state-big.glb"
+    }
+  ],
+  "effects": [
+    {
+      "type": "fire",
+      "at": [
+        0,
+        1.1,
+        0
+      ],
+      "on": "lid"
+    },
+    {
+      "type": "smoke",
+      "at": [
+        0.3,
+        1.2,
+        0
+      ],
+      "on": "lid"
+    }
+  ],
+  "usage": {
+    "threejs": "import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';\nimport { kiln } from './kiln-runtime.js';\nconst parFxStates = await kiln.load(new GLTFLoader(), './assets/par_fx_states.glb');   // 1.1 x 0.95 x 0.8 m, faces +Z, stands on y = 0\nscene.add(parFxStates);\nkiln.move(parFxStates, 'lid', 1);   // 0 = closed or rest, 1 = fully open\nkiln.anchor(parFxStates, 'top').add(heldThing);   // attach something at a named point\nkiln.state(parFxStates, 'open');   // states: open, lit, big\nkiln.part(parFxStates, 'body');   // any part by name"
+  }
+}

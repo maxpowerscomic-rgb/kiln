@@ -1,0 +1,51 @@
+{
+  "id": "humanoid_training_dummy",
+  "class": "humanoid",
+  "prompt": "A straw training dummy on a wheeled post, in a ragged shirt with a helmet, a rifle strapped on, that can roll across the yard.",
+  "references": [],
+  "style": "toon",
+  "budget": 1600,
+  "scaleClass": "person",
+  "required": {
+    "parts": [
+      "helmet",
+      "rifle",
+      "post"
+    ],
+    "options": [],
+    "joints": [],
+    "anchors": [],
+    "states": [],
+    "minOptions": 0,
+    "minJoints": 1,
+    "minAnchors": 0,
+    "minStates": 0
+  },
+  "handExpect": {
+    "parts": [
+      "body",
+      "helmet",
+      "post",
+      "wheel_fl"
+    ],
+    "options": [
+      "helmet",
+      "rifle"
+    ],
+    "joints": [
+      "wheel_fl",
+      "wheel_rr"
+    ],
+    "anchors": [
+      "eye",
+      "chest"
+    ],
+    "states": [
+      "idle",
+      "rolling"
+    ]
+  },
+  "rig": null,
+  "hand": null,
+  "baseline": null
+}

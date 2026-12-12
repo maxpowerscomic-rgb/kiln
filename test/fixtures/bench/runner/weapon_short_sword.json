@@ -1,0 +1,40 @@
+{
+  "review": [
+    {
+      "score": 73,
+      "models": {
+        "critic": "claude-fable-5-2"
+      },
+      "tokens": 16746,
+      "costUsd": 0.1702,
+      "seconds": 23
+    },
+    {
+      "score": 66,
+      "models": {
+        "critic": "claude-fable-5-2"
+      },
+      "tokens": 16875,
+      "costUsd": 0.1739,
+      "seconds": 26
+    }
+  ],
+  "generate": {
+    "status": "done",
+    "assetId": "short_sword_b",
+    "scores": [
+      68
+    ],
+    "models": {
+      "builder": "claude-opus-5-5",
+      "critic": "claude-fable-5-2"
+    },
+    "builds": 9,
+    "tokens": 570169,
+    "costUsd": 1.2791,
+    "seconds": 320,
+    "buildValid": true,
+    "triangles": 704,
+    "budget": 800
+  }
+}

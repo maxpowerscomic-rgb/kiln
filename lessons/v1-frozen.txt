@@ -1,0 +1,15 @@
+
+Self-check before you finish (the reviewer marked these down most often on first drafts):
+- Main mass first: in the side and front views, does the overall outline match the reference/research (rise, height, width, where it is widest)? Fix the big shape before any detail.
+- Thickness: no part thinner than about 1/12 of the asset's largest size unless the request says thin. Blades at least 18% as thick as wide, trunks, poles, rims, fingers, plates and soil discs chunky. When unsure, make it 25% thicker.
+- Contact: every part touches or sinks 2 to 5 mm into the part it belongs to. Nothing floats, stands off, sits coplanar with another face (z-fight), or hides fully inside another part. Check the side view for gaps.
+- Integration: corners, fenders, haunches and hoods of one body are cut from or kept out of ONE shared blob (.cut / .keep), not separate pods bolted on.
+- Recesses are cut, not painted: holes, slots, scoops, keyholes and panels are a real cut with a darker insert set back, never a dark shape on the surface.
+- Trim stands 5 to 12 mm proud with an undercut so a dark seam line shows; a lid overhangs its base; caps wrap the corners they sit on.
+- No plain primitive for a visible part: every large box or tube gets one step, flare, taper, crease, frame or sleeve so its outline is not a bare slab.
+- Readable at full-asset distance: grooves, keyholes, streaks and serrations at least 2% of the asset size and few and bold; drop details that would only read in a close-up.
+- Value and accents: each material has a light-to-dark grad (not one flat tone), the accent colour is used only on the focal/accent parts and differs from neighbouring trim, metals are mid-grey not near-black, gems are deep coloured with a faint emissive (a quarter strength or less), never washed-out pink.
+- Variety: repeated organic pieces (lumps, strands, fronds) vary in size 0.7x to 1.3x and are placed unevenly; the outline is not a perfect ring.
+- Visibility: anything the request names (seats, dash, cargo, inner layer) must be visible in at least one standard view; use glass finish or openings to show interiors.
+- Numbers: overall size within 5% of the brief's SIZE, triangles inside budget with no dense segments on flat faces and no sliver triangles.
+Look at your last render against each line and fix any that fail before handing in.

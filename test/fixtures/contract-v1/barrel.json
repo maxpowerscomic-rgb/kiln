@@ -1,0 +1,109 @@
+{
+ "kiln": 1,
+ "name": "barrel",
+ "placeholder": false,
+ "style": "standard",
+ "conventions": {
+  "units": "metres",
+  "up": "+Y",
+  "forward": "+Z",
+  "origin": "centre of the base, resting on y = 0"
+ },
+ "size": {
+  "width": 0.201,
+  "height": 0.2117,
+  "depth": 0.201
+ },
+ "bounds": {
+  "min": [
+   -0.1005,
+   0,
+   -0.1005
+  ],
+  "max": [
+   0.1005,
+   0.2117,
+   0.1005
+  ]
+ },
+ "triangles": 340,
+ "files": {
+  "model": "barrel.glb",
+  "source": "barrel.kiln.js"
+ },
+ "parts": [
+  {
+   "name": "body",
+   "swatch": "wood_red",
+   "finish": "standard",
+   "triangles": 128,
+   "min": [
+    -0.0957,
+    0,
+    -0.0957
+   ],
+   "max": [
+    0.0957,
+    0.2117,
+    0.0957
+   ]
+  },
+  {
+   "name": "hoop_top",
+   "swatch": "iron",
+   "finish": "standard",
+   "triangles": 96,
+   "min": [
+    -0.1005,
+    0.152,
+    -0.1005
+   ],
+   "max": [
+    0.1005,
+    0.182,
+    0.1005
+   ]
+  },
+  {
+   "name": "hoop_bottom",
+   "swatch": "iron",
+   "finish": "standard",
+   "triangles": 96,
+   "min": [
+    -0.1005,
+    0.031,
+    -0.1005
+   ],
+   "max": [
+    0.1005,
+    0.061,
+    0.1005
+   ]
+  },
+  {
+   "name": "bung",
+   "swatch": "wood_light",
+   "finish": "standard",
+   "triangles": 20,
+   "min": [
+    -0.006,
+    0.194,
+    -0.0064
+   ],
+   "max": [
+    0.018,
+    0.206,
+    0.0144
+   ]
+  }
+ ],
+ "groups": [],
+ "joints": [],
+ "anchors": [],
+ "options": [],
+ "states": [],
+ "effects": [],
+ "usage": {
+  "threejs": "import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';\nimport { kiln } from './kiln-runtime.js';\nconst barrel = await kiln.load(new GLTFLoader(), './assets/barrel.glb');   // 0.201 x 0.2117 x 0.201 m, faces +Z, stands on y = 0\nscene.add(barrel);\nkiln.part(barrel, 'body');   // any part by name"
+ }
+}

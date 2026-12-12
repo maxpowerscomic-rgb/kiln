@@ -1,0 +1,90 @@
+{
+  "kiln": 1,
+  "name": "par_break",
+  "placeholder": false,
+  "style": "standard",
+  "conventions": {
+    "units": "metres",
+    "up": "+Y",
+    "forward": "+Z",
+    "origin": "centre of the base, resting on y = 0"
+  },
+  "size": {
+    "width": 0.62,
+    "height": 0.6,
+    "depth": 0.62
+  },
+  "bounds": {
+    "min": [
+      -0.31,
+      0,
+      -0.31
+    ],
+    "max": [
+      0.31,
+      0.6,
+      0.31
+    ]
+  },
+  "triangles": 24,
+  "files": {
+    "model": "par_break.glb",
+    "source": "par_break.kiln.js"
+  },
+  "parts": [
+    {
+      "name": "crate",
+      "swatch": "wood",
+      "finish": "standard",
+      "triangles": 12,
+      "min": [
+        -0.3,
+        0,
+        -0.3
+      ],
+      "max": [
+        0.3,
+        0.6,
+        0.3
+      ]
+    },
+    {
+      "name": "band",
+      "swatch": "iron",
+      "finish": "standard",
+      "triangles": 12,
+      "min": [
+        -0.31,
+        0.3,
+        -0.31
+      ],
+      "max": [
+        0.31,
+        0.38,
+        0.31
+      ]
+    }
+  ],
+  "groups": [],
+  "joints": [],
+  "anchors": [],
+  "options": [],
+  "breakable": {
+    "material": "wood",
+    "asked": 6,
+    "pieces": 7,
+    "cracks": 17,
+    "triangles": 96,
+    "runtime": "kiln-break.js",
+    "materials": [
+      "wood",
+      "metal"
+    ],
+    "force": "0.2 a tap, 1 a thrown rock or a bullet, 5 a sledgehammer or a grenade, 50 a car, 500 a giant foot or a bomb"
+  },
+  "states": [],
+  "effects": [],
+  "usage": {
+    "threejs": "import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';\nimport { kiln } from './kiln-runtime.js';\nconst parBreak = await kiln.load(new GLTFLoader(), './assets/par_break.glb');   // 0.62 x 0.6 x 0.62 m, faces +Z, stands on y = 0\nscene.add(parBreak);\nkiln.part(parBreak, 'crate');   // any part by name\nimport { kilnBreak } from './kiln-break.js';   // once: kilnBreak.setup({ scene })  or  kilnBreak.setup({ scene, rapier: RAPIER, world });  every frame: kilnBreak.update(dt)\nkilnBreak.hit(parBreak, { point, direction, force: 1 });   // breaks where it is hit; kilnBreak.shatter(parBreak) breaks all of it, kilnBreak.repair(parBreak) mends it"
+  }
+}
