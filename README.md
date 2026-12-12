@@ -156,6 +156,8 @@ Every job's time, stage durations, build count, tokens (new, re-read, written) a
 | `node bin/kiln.js build <asset>` | builds `out/<asset>.glb`, the build replay, a report and a contact sheet (with the reference row and a match score if there is a reference) |
 | `node bin/kiln.js build all` | builds every asset whose filename doesn't start with `_` |
 | `... build <asset> --views="3/4,front,side@0.8x4" --cell=320` | picks the views and the size of each image |
+| `node bin/kiln.js lock <asset> <part ...\|all> [--update]` | keeps parts exactly as they are now through every later build; `unlock` lets the code decide again; with no part, lists them (`docs/locks.md`) |
+| `node bin/kiln.js wear <asset> [--edges=0.6 --dirt=0.4 --ao=1]` | a quick picture of light, medium and heavy wear in a second or two, before any bake (`docs/textures.md`) |
 | `node bin/kiln.js look <asset>` | re-renders the sheet from the last build |
 | `node bin/kiln.js compare a.glb b.glb --out=x.png` | renders any GLBs side by side at the same scale |
 | `node bin/kiln.js inspect file.glb` | shows the size, triangle count, parts, animations, skins and joints of any GLB |

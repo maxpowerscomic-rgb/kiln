@@ -306,6 +306,25 @@ tool('kiln_compare', {
   return { content: [text(`${rows.map((r, i) => `row ${i + 1}: ${r.glb}`).join('\n')}\nviews ${viewList.join(',')}  (sheet ${img.dims} px)\nsheet ${sheet}`), img.block] };
 });
 
+tool('kiln_lock', {
+  title: 'Lock parts so they cannot drift',
+  description: 'Keep named parts exactly as they are now: shape, position, colours and material settings. Every later build uses the locked copy whatever the code says, and puts the part back if the code dropped it; the build report says when that happened. With no parts, lists what is locked. action "unlock" lets the code decide again; "update" replaces a locked copy with the code\'s current version. Writes assets/<asset>.lock.json. ' + RUNS_CODE,
+  inputSchema: { asset: assetArg, parts: z.array(z.string()).optional().describe('Part names, or ["all"].'), action: z.enum(['lock', 'unlock', 'update']).optional().describe('Default "lock".') },
+}, async ({ asset, parts = [], action = 'lock' }) => {
+  const name = assetName(asset); guardAsset(name); const f = existingAsset(name), L = await import('../src/lock.js'); let said = '';
+  if (parts.length) { if (action === 'unlock') said = `Unlocked: ${L.unlockParts(f, parts).join(', ')}\n`; else { const r = await L.lockParts(f, parts, { relock: action === 'update' }); said = `Locked: ${r.locked.join(', ') || 'nothing new'}${r.already.length ? `\nAlready locked, left as they were: ${r.already.join(', ')}` : ''}\n`; } }
+  return { content: [text(`${said}Locked parts of ${name}: ${Object.keys(L.readLocks(f)?.parts || {}).join(', ') || 'none'}`)] };
+});
+
+tool('kiln_wear_preview', {
+  title: 'Preview wear before baking',
+  description: 'A quick picture of the asset clean and with light, medium and heavy wear (worn edges, dirt in crevices), plus the settings in its code and any you pass. No browser, no bake, no GLB: use it to choose meta.wear or surf wear/dirt values, then build once. Approximate: grain, scratches and shine only show in a real build. ' + RUNS_CODE,
+  inputSchema: { asset: assetArg, edges: z.number().min(0).max(1).optional(), dirt: z.number().min(0).max(1).optional(), ao: z.number().min(0).max(1).optional(), views: z.array(z.enum(['3/4', 'front', 'side', 'back', 'top'])).optional() },
+}, async ({ asset, ...o }) => {
+  const name = assetName(asset); guardAsset(name); const r = await (await import('../src/wearpreview.js')).wearPreview(existingAsset(name), o);
+  return { content: [text(`rows: ${r.rows.join(', ')}; ${(r.ms / 1000).toFixed(1)} s\n${r.notes.join('\n')}`), { type: 'image', data: r.png.toString('base64'), mimeType: 'image/png' }] };
+});
+
 tool('kiln_inspect', {
   title: 'Inspect a GLB',
   description: 'Size, bounds, triangle count, parts, materials and animations of any GLB, as JSON. Use it to study a reference model.',

@@ -312,3 +312,7 @@ export default ({ noise, cells, cracks, strata, ripples, pebbles, scratches, wea
 - `node bin/kiln.js surface <id> --sizes=512 --variants=1` for a quick look. Read `out/surfaces/<id>/<id>.sheet.png`. Fix seams and repeats before anything else.
 - Decal sheets (`surfaces/<id>.decals.kiln.js`): `(d) => [ d.scratches(name, { px, metres, ... }), d.smear, d.splat, d.skid({ tile, fade }), d.crack, d.stain, d.logo({ svg }) ]`, built with `node bin/kiln.js decals <id>`.
 
+## Keep parts the same, and preview wear
+
+- **Lock:** when a part is right, `node bin/kiln.js lock <id> <part> ...` (or `all`). Later builds use that exact part whatever the code says. To change it on purpose: edit, then `lock <id> <part> --update`, or `unlock <id> <part>`. A build warning "is locked" means your edit to that part had no effect. Not for cards, scattered copies or paint with `where:`.
+- **Wear:** before choosing `meta.wear` or surf `wear`/`dirt` values, run `node bin/kiln.js wear <id> --edges=0.6 --dirt=0.4` and read `out/<id>.wear-preview.png` (about 2 s, no bake). Then set the values and build once.

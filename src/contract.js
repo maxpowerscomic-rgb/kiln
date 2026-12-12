@@ -120,7 +120,7 @@ function attachOf(a, ctx) {
  */
 export function sourceHash(file) {
   const base = path.dirname(fs.realpathSync(file));
-  const files = [...importClosure(file), ...['.tweaks.json', '.options.json', '.break.json', '.rig.json'].map((x) => file.replace(/\.kiln\.js$/, x)).filter((f) => fs.existsSync(f))];
+  const files = [...importClosure(file), ...['.tweaks.json', '.options.json', '.break.json', '.rig.json', '.lock.json'].map((x) => file.replace(/\.kiln\.js$/, x)).filter((f) => fs.existsSync(f))];
   const h = crypto.createHash('sha256'), rel = (f) => path.relative(base, fs.realpathSync(f)).split(path.sep).join('/');
   for (const f of files) h.update(rel(f) + '\0').update(fs.readFileSync(f)).update('\0');
   return { sourceHash: h.digest('hex'), sources: files.map(rel) };

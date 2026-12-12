@@ -11,6 +11,8 @@ export const measured = new WeakMap();
 export function check(built) {
   const tier = TIERS[built.meta.detail || 'game'];
   const errors = [], warnings = [], { meta, parts } = built;
+  // locked parts (src/lock.js): say when the locked copy stood in for the code
+  for (const l of built.locked || []) if (l.state !== 'same') warnings.push(`part "${l.name}" is locked: ${l.state === 'changed' ? 'the code differs, and the locked copy was used' : 'the code no longer makes it, and the locked copy was kept'} (kiln unlock to let the code decide)`);
   const tris = parts.reduce((s, p) => s + p.tris, 0);
   const bb = built.bounds, size = bb.getSize(new THREE.Vector3());
 

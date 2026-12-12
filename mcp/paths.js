@@ -17,7 +17,7 @@ import path from 'node:path';
 
 export const isInside = (base, p) => { const rel = path.relative(base, p); return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel)); };
 
-export const ASSET_FILES = ['.kiln.js', '.tweaks.json', '.options.json', '.break.json', '.rig.json'];
+export const ASSET_FILES = ['.kiln.js', '.tweaks.json', '.options.json', '.break.json', '.rig.json', '.lock.json'];
 export const OUT_FILES = ['.glb', '.report.json', '.contract.json', '.sheet.png', '.timeline.glb', '.timeline.json', '.rig.glb', '.rig.report.json', '.rig.contract.json', '.rig.sheet.png', '.motion.json'];
 
 /** realpath of p, or of its nearest existing ancestor with the rest appended (for files not written yet). */

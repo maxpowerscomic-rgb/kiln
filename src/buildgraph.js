@@ -127,7 +127,7 @@ export function cachedFracture(k, built, settings, cache, fracture) {
 }
 
 // ------------------------------------------------------------------ state models
-const SIDECARS = ['.options.json', '.tweaks.json', '.break.json', '.rig.json'];
+const SIDECARS = ['.options.json', '.tweaks.json', '.break.json', '.rig.json', '.lock.json'];
 /** Hash of an asset's source and the sidecar files that change what it builds. */
 export function sourceHash(file) {
   const abs = path.resolve(file), base = abs.replace(/\.kiln\.js$/, ''), read = (f) => (fs.existsSync(f) ? fs.readFileSync(f) : '');

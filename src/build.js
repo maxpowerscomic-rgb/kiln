@@ -55,7 +55,7 @@ export function normStates(states) {
   return out;
 }
 export const optionsFile = (abs) => abs.replace(/\.kiln\.js$/, '.options.json');
-export async function buildAsset(file, { timeline = true, options = null, breakable = true, cache } = {}) {
+export async function buildAsset(file, { timeline = true, options = null, breakable = true, cache, locks = true, draft = false } = {}) {   // locks: false ignores assets/<id>.lock.json; draft: parts only, no wear, levels or pieces
   const abs = path.resolve(file), T = { t0: performance.now() }, lap = (name) => { const n = performance.now(); T[name] = Math.round((T[name] || 0) + n - T.last); T.last = n; };    // stage timings (built.timings), always on
   T.last = T.t0;
   const k = await loadKit();
@@ -69,12 +69,13 @@ export async function buildAsset(file, { timeline = true, options = null, breaka
   Object.assign(trace, { on: timeline, depth: 0, steps: [], file: path.basename(abs) });
   // Incremental mode (KILN_INCREMENTAL=1, or "incremental": true in kiln.config.json; the `cache` option overrides it) serves the asset's own run, each part's levels and the fracture from a content-addressed cache; the default path is unchanged.
   const inc = cache === false ? null : cache || (await import('./cache.js')).incrementalCache(), graph = inc ? await import('./buildgraph.js') : null;
-  let mod, specs, runLook = null, restored = null;
+  let mod, specs, runLook = null, restored = null, lockReport = null, lockedSpecs = null;
+  const lockMod = fs.existsSync(abs.replace(/\.kiln\.js$/, '.lock.json')) && locks ? await import('./lock.js') : null, locked = lockMod?.readLocks(abs) || null;     // parts kept exactly as they were (src/lock.js)
   try {
     mod = await import(pathToFileURL(abs).href + '?t=' + Date.now());
     let saved = null; try { saved = JSON.parse(fs.readFileSync(optionsFile(abs), 'utf8')); } catch { /* none chosen yet */ }
     var optionDefs = mod.options || {}, optionValues = resolveOptions(optionDefs, saved, options);
-    if (inc) { runLook = graph.runLookup(inc, abs, optionValues, k, timeline); if (runLook.state === 'hit') restored = runLook.core; }     // with a replay (kiln build) the entry also holds the trace's timeline data
+    if (inc && !locked && !draft) { runLook = graph.runLookup(inc, abs, optionValues, k, timeline); if (runLook.state === 'hit') restored = runLook.core; }     // with a replay (kiln build) the entry also holds the trace's timeline data
     if (!restored) specs = await mod.default(k, optionValues);
   } finally { trace.on = false; }
   lap('run');
@@ -82,6 +83,7 @@ export async function buildAsset(file, { timeline = true, options = null, breaka
   if (meta.ref && !path.isAbsolute(meta.ref)) meta.ref = path.resolve(path.dirname(abs), meta.ref);
   const makeCore = async () => {            // everything from the run's specs to the parts' final geometry: what the run cache stores
   specs = (Array.isArray(specs) ? specs : specs.parts).flat().filter(Boolean);
+  if (locked) ({ specs, report: lockReport } = lockMod.applyLocks(specs, locked, k));
   // Effect settings adjusted with the app's sliders live beside the asset and override the code's values.
   let tweaks = {}; try { tweaks = JSON.parse(fs.readFileSync(abs.replace(/\.kiln\.js$/, '.tweaks.json'), 'utf8')); } catch { /* none */ }
   const effects = specs.filter((s) => s.fx).map(({ fx, _unknown, ...e }, i) => ({ ...e, ...(tweaks.fx?.[i] || {}), ...(_unknown?.length && { _unknown }) }));
@@ -89,6 +91,7 @@ export async function buildAsset(file, { timeline = true, options = null, breaka
   const drawn = specs.filter((s) => s.drawn);
   specs = specs.filter((s) => !s.fx && !s.anchor && !s.drawn);
   if (meta.detail && !TIERS[meta.detail]) throw new Error(`meta.detail is 'game', 'high' or 'hyper', not "${meta.detail}"`);
+  if (draft) lockedSpecs = specs.map((s) => ({ ...s }));
   // One baked part makes the whole asset baked, so every surface matches.
   const baking = meta.style !== 'toon' && meta.style !== 'voxel' && (specs.some((s) => s.surf && !s.shape.cardset) || meta.surface === 'baked');
 
@@ -122,7 +125,7 @@ export async function buildAsset(file, { timeline = true, options = null, breaka
       if (p.paint.some((r) => r.project)) g = (await import('./quality.js')).projectPaint(g, p.paint);
       g.computeBoundingBox();
     }
-    const bb = p.grad === 'asset' ? all : g.boundingBox, own = g.boundingBox;
+    const bb = p.grad === 'asset' ? (p.lockBox ? new THREE.Box3(new THREE.Vector3(...p.lockBox[0]), new THREE.Vector3(...p.lockBox[1])) : all) : g.boundingBox, own = g.boundingBox;
     const [g0, g1] = Array.isArray(p.grad) ? p.grad : [0, 1];
     const pos = g.attributes.position, nrm = g.attributes.normal, cyA = g.attributes.cy, uv = new Float32Array(pos.count * 2);
     // Gradient direction: project onto an axis (light end = far along it), or radial around Y.
@@ -181,7 +184,8 @@ export async function buildAsset(file, { timeline = true, options = null, breaka
   const { parts, baked, effects, anchors, cardAtlas, bounds } = restored || await makeCore();
   const tlCold = restored ? restored.timeline : timeline ? makeTimeline(abs) : null;          // the replay data (a cached run carries its own)
   if (runLook && !restored) { const core = { parts, baked, effects, anchors, cardAtlas, bounds, timeline: tlCold }; if (runLook.state === 'miss') graph.runStore(inc, runLook, core); else if (runLook.state === 'verify') graph.runVerify(inc, runLook, core); }
-  const built = { runCache: runLook ? { state: runLook.state, reason: runLook.reason || null } : null, meta, parts, baked, effects, anchors, cardAtlas, options: { defs: optionDefs, values: optionValues }, states: normStates(mod.states), bounds, file: abs, timeline: tlCold };
+  const built = { runCache: runLook ? { state: runLook.state, reason: runLook.reason || null } : null, meta, parts, baked, effects, anchors, cardAtlas, options: { defs: optionDefs, values: optionValues }, states: normStates(mod.states), bounds, file: abs, timeline: tlCold, ...(lockReport && { locked: lockReport }) };
+  if (draft) { built.specs = lockedSpecs; return built; }
   // meta.simplify: N triangles (src/quality.js): level 0 brought down to about N with meshoptimizer; off unless asked.
   if (meta.simplify > 0) await (await import('./quality.js')).simplifyBuilt(built, meta.simplify);
   // Textures (docs/textures.md), off unless asked: meta.uv2 / unwrap: 'unique' adds a unique second UV set (src/uv2.js); meta.wear bakes occlusion and edge wear on it (src/wear.js).

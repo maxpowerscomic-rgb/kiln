@@ -251,6 +251,16 @@ try {
       for (const f of files) { const r = await (flags.rig ? buildRig : build)(f, { sheet: !flags['no-sheet'] }); print(r); failed ||= r.errors.length > 0; }
       process.exitCode = failed ? 1 : 0;
     }
+  } else if (cmd === 'lock' || cmd === 'unlock') {      // kiln lock <asset> [part ... | all] [--update]: keep parts exactly as they are now (docs/locks.md)
+    const f = assetFile(args[0]), { lockParts, unlockParts, readLocks } = await import('../src/lock.js'), names = args.slice(1).flatMap((a) => a.split(',')).filter(Boolean);
+    if (!names.length && cmd === 'unlock') throw new Error('name the parts to unlock, or all');
+    if (names.length) { if (cmd === 'lock') { const r = await lockParts(f, names, { relock: !!flags.update }); if (r.locked.length) console.log(`Locked: ${r.locked.join(', ')}`); if (r.already.length) console.log(`Already locked, left as they were (--update takes the code's version): ${r.already.join(', ')}`); } else console.log(`Unlocked: ${unlockParts(f, names).join(', ')}`); }
+    console.log(`Locked parts of ${args[0]}: ${Object.keys(readLocks(f)?.parts || {}).join(', ') || 'none'}`);
+  } else if (cmd === 'wear') {      // kiln wear <asset> [--edges=0.6 --dirt=0.4 --ao=1] [--views=3/4,front] [--cell=240]: a quick picture of wear, no bake
+    const { wearPreview } = await import('../src/wearpreview.js'), f = assetFile(args[0]), num = (k) => (flags[k] === undefined ? undefined : flags[k] === true || flags[k] === '' ? NaN : +flags[k]);
+    const r = await wearPreview(f, { edges: num('edges'), dirt: num('dirt'), ao: num('ao'), views: typeof flags.views === 'string' ? flags.views.split(',') : undefined, cell: +flags.cell || undefined });
+    const out = path.join(OUT, path.basename(f).replace(/\.kiln\.js$/, '') + '.wear-preview.png'); fs.mkdirSync(OUT, { recursive: true }); fs.writeFileSync(out, r.png);
+    console.log(`${out}\nrows: ${r.rows.join(', ')}; ${(r.ms / 1000).toFixed(1)} s, nothing baked\n${r.notes.join('\n')}`);
   } else if (cmd === 'motion') motion: {
     // One motion sheet per keyframe clip: rebuild the skinned model (<name>.rig.*, no contact sheet) unless --no-build,
     // then play each clip with THREE.AnimationMixer in headless Chrome and write <name>.<clip>.motion.png beside it.

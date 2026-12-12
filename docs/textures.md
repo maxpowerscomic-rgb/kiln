@@ -22,6 +22,10 @@ Turns on `uv2` and bakes, in Node from the asset's own triangles: ambient occlus
 
 Occlusion in glTF darkens only ambient and environment light, so it shows most in games lit by environment or hemisphere light. Cost at 1024: 4 to 6 s and 0.5 to 1.4 MB per asset (two PNGs) (barrel 5 s, `mo_crateA` 7 s, `kit_human` 2,858 triangles 9.5 s whole build). Use `size: 512` for small props.
 
+### Preview it first: `kiln wear`
+
+`node bin/kiln.js wear <asset> [--edges=0.6 --dirt=0.4 --ao=1] [--views=3/4,front] [--cell=240]` (MCP: `kiln_wear_preview`) writes only `out/<asset>.wear-preview.png`: rows for clean, light, medium and heavy, the code's own settings (`as set`) and yours. No browser, GLB or full-size bake. It uses the bake's own edge and dirt masks at 512 px with 8 rays, for both `meta.wear` and a part's `surf: { wear, dirt }`. It is approximate: fine edges look wider than at full size, and grain, scratches, roughness and metal are not shown. Cut-out cards are not drawn. Pick values here, put them in the code, then build once.
+
 ## Normal maps for `detail` patterns: `meta.normals` or part `detailNormal`
 
 ```js
