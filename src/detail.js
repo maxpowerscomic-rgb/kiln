@@ -18,6 +18,7 @@ export function noise3(x, y, z, seed = 0, layers = 4) {
   return s / w;
 }
 
+import {fairProfile} from './fair-profile.js';
 export function makeDetail(k) {
   const { Shape, Manifold, Mesh, box, cyl, sweep, slab, union, sphere } = k;
   const CARDS = makeCards(k);   // cut-out cards (src/cards.js)
@@ -213,5 +214,5 @@ export function makeDetail(k) {
   // One step in the build replay per call, however many pieces it is made of.
   const quiet = (fn, name) => (...a) => { const t = k.trace; if (!t.on) return fn(...a); t.depth++; let r; try { r = fn(...a); } finally { t.depth--; } if (t.depth === 0) for (const s of r instanceof Shape ? [r] : Object.values(r || {}).filter((x) => x instanceof Shape)) if (s.tris < 20000) t.steps.push({ op: name, shape: s, inputs: a.flat().filter((x) => x instanceof Shape), line: null }); return r; };
   const all = { loft, place, scatter, rough, chisel, rock, leaf, spray, tree, tuft, bricks, shingles, boards, window: window_, stairs, greebles };
-  return { ...Object.fromEntries(Object.entries(all).map(([n, f]) => [n, quiet(f, n)])), sample, random, noise: noise3, card: CARDS.card, fineSpray: CARDS.fineSpray, fineTuft: CARDS.fineTuft, fineLock: CARDS.fineLock, fineLeaf: CARDS.fineLeaf };
+  return { ...Object.fromEntries(Object.entries(all).map(([n, f]) => [n, quiet(f, n)])), fairProfile, sample, random, noise: noise3, card: CARDS.card, fineSpray: CARDS.fineSpray, fineTuft: CARDS.fineTuft, fineLock: CARDS.fineLock, fineLeaf: CARDS.fineLeaf };
 }

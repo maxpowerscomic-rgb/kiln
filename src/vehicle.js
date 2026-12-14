@@ -35,10 +35,25 @@ export function makeVehicle(k) {
    * opts: { gap, lip, proud, inner, band } as for arches; creases: { shoulder, crown } (true = hard line along the whole length; the sill is always crisp); steps, seg for the loft; hard: [z, ...] stations with a crease across.
    * Returns { skin, liners, solid, arches }: skin = solid with the arches cut; liners = dark tubs to make a part from (rides inside the skin); solid = skin before cutting; arches = the v.arches result (flares, bolts).
    */
-  const shell = (wheels, rows, { gap = 0.045, lip = 0.024, proud = 0.03, inner = 0.12, band = 0.06, creases = {}, steps = 4, seg = 3, hard = [], liner = 0.03 } = {}) => {
+  const shell = (wheels, rows, { gap = 0.045, lip = 0.024, proud = 0.03, inner = 0.12, band = 0.06, creases = {}, steps = 4, seg = 3, hard = [], coverage = 0, liner = 0.03 } = {}) => {
     const sec = ([at, r]) => { const hw = r.halfW, cx = r.crownX ?? hw - 0.12, sh = r.shoulder ?? r.crown - 0.06, sill = r.sill ?? 0.25, sx = r.sillX ?? hw - 0.1, fl = r.floor ?? sill - 0.06, mid = r.mid;
       return { at, hard: hard.includes(at), points: [[0, mid], [cx * 0.55, r.valley ?? mid], [cx, r.crown, creases.crown ? 1 : 0], [(cx + hw) / 2, r.crown + (sh - r.crown) * 0.4], [hw, sh, creases.shoulder ? 1 : 0], [hw * 0.985, (sh + sill) / 2], [sx, sill, 1], [sx * 0.9, fl, 1], [0, fl]] }; };
-    const solid = loft(rows.map(sec), { sym: true, steps, seg }), ar = arches(wheels, { gap, lip, proud, inner, band }), skin = solid.cut(ar.cut);
+    // Optional longitudinal rail just inside each tyre. Broadens a narrow
+    // crown before the arch cut, leaving the centre valley unchanged.
+    const sections = rows.map(sec);
+    if (coverage) {
+      if (!(coverage > 0 && Number.isFinite(coverage))) throw Error('shell: invalid coverage');
+      for (const section of sections) {
+        const [vx,vy] = section.points[1], [cx,cy] = section.points[2];
+        const wheel = wheels.reduce((a,b)=>Math.abs(a.z-section.at)<Math.abs(b.z-section.at)?a:b);
+        const x = Math.max(vx+.1*(cx-vx),Math.min(cx-.1*(cx-vx),wheel.x-wheel.w/2-inner-.015));
+        const f = Math.max(0,1-Math.abs(section.at-wheel.z)/(wheel.r+gap+.28));
+        const baseline = vy+(cy-vy)*(x-vx)/(cx-vx);
+        const roof = wheel.y+Math.sqrt(Math.max(0,(wheel.r+gap)**2-(section.at-wheel.z)**2));
+        section.points.splice(2,0,[x,Math.max(baseline, Math.min(cy,roof+coverage)*Math.min(1,4*f))]);
+      }
+    }
+    const solid = loft(sections, { sym: true, steps, seg }), ar = arches(wheels, { gap, lip, proud, inner, band }), skin = solid.cut(ar.cut);
     const wide = arches(wheels, { gap: gap + liner, lip, proud, inner: inner + liner, band }).cut, liners = wide.cut(ar.cut).keep(solid);
     return { skin, liners, solid, arches: ar };
   };
@@ -93,7 +108,7 @@ export function makeVehicle(k) {
   /** A race seat with side bolsters, its base at the origin, and a steering wheel facing it. */
   const seat = ({ w = 0.42, h = 0.6 } = {}) => union(slab([[-w / 2, 0], [w / 2, 0], [w * 0.42, h * 0.75], [w * 0.22, h], [-w * 0.22, h], [-w * 0.42, h * 0.75]], 0.08, { bevel: 0.025 }).rot(-16, 0, 0), box(w * 0.92, 0.09, 0.42, { round: 0.035 }).at(0, 0, 0.2), ...S.map((s) => box(0.06, 0.3, 0.16, { round: 0.025, seg: 1 }).rot(-16, 0, 0).at(s * w * 0.48, 0.1, 0)));
   const steering = (r = 0.14) => union(torus(r, 0.016, { seg: 20, tube: 6 }).rot(65, 0, 0), box(r * 1.9, 0.02, 0.03).rot(65, 0, 0), tubeRun([[0, 0, 0], [0, -0.12, 0.26]], 0.018, 6));
-  /** The seven anchors a game car usually needs. */
+  /** The seven anchors every RacerRoyale car needs. */
   const anchors = ({ seat: a, front, top, rear, exhaust: e, lamp: l }) => [k.anchor('driver_seat', a), k.anchor('gadget_front', front), k.anchor('gadget_top', top), k.anchor('gadget_rear', rear, { rot: [0, 180, 0] }), k.anchor('exhaust', e, { rot: [0, 180, 0] }), k.anchor('headlight_left', l), k.anchor('headlight_right', [-l[0], l[1], l[2]])];
   return { shell, shock, suspension, turbine, seat, steering, anchors, slice, body, blade, arches, wheel, wheels, cabin, tube: tubeRun, both, lamp, grille, wing, exhaust, mirror: mirrorArm, louvres, join };
 }

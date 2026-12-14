@@ -1,0 +1,20 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {loadKit} from '../src/dsl.js';
+import {makeDetail} from '../src/detail.js';
+import {makeBatch} from '../src/batch.js';
+test('one batch, arbitrary sites, stable individual edits and normals',async()=>{
+  const k=await loadKit();
+  Object.assign(k,makeDetail(k));
+  const batch=makeBatch(k), bolt=k.cyl(.01,.1,{seg:6});
+  const sites={hood:[0,1,2],door:{at:[2,0,-1],up:[1,0,0]}};
+  const [all]=batch('bolt',bolt,sites);
+  assert.equal(all.shape.copies.mats.length,2);
+  assert.equal(all.shape.copies.mats[0].elements[0],1);
+  assert.equal(all.shape.copies.mats[1].elements[4],1);
+  const [one]=batch('bolt',bolt,sites,{separate:true,overrides:{hood:{enabled:false},door:{size:2}}});
+  assert.equal(one.name,'bolt_door');
+  assert.equal(one.shape.copies.mats[0].elements[4],2);
+  assert.throws(()=>batch('x',bolt,{bad:[0,1]}),/bad/);
+  assert.throws(()=>batch('x',bolt,sites,{overrides:{missing:{}}}),/unknown/);
+});

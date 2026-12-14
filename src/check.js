@@ -2,6 +2,7 @@
  * Game-readiness checks. Errors mean the asset is broken; warnings mean it will
  * probably look or behave wrong in a game.
  */
+import {skinCheck} from './skin-check.js';
 import * as THREE from 'three';
 import { TIERS, SURFS } from './surfs.js';
 
@@ -11,6 +12,7 @@ export const measured = new WeakMap();
 export function check(built) {
   const tier = TIERS[built.meta.detail || 'game'];
   const errors = [], warnings = [], { meta, parts } = built;
+  warnings.push(...skinCheck(built));
   errors.push(...(built.conflicts || []));
   // locked parts (src/lock.js): say when the locked copy stood in for the code
   for (const l of built.locked || []) if (l.state !== 'same') warnings.push(`part "${l.name}" is locked: ${l.state === 'changed' ? 'the code differs, and the locked copy was used' : 'the code no longer makes it, and the locked copy was kept'} (kiln unlock to let the code decide)`);

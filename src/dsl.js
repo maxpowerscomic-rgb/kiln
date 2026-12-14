@@ -137,14 +137,15 @@ export async function loadKit() {
    * (centred). The workhorse for blades, axe heads, signs, planks and leaves.
    * `round` rounds the outline corners; `bevel` chamfers the front/back faces in.
    */
-  function slab(points, d, { round = 0, roundSeg = D.roundSeg, bevel = 0 } = {}) {
+  function slab(points, d, { round = 0, roundSeg = D.roundSeg, bevel = 0, bevelSteps = 1 } = {}) {
+    if (!Number.isInteger(bevelSteps) || bevelSteps < 1 || bevelSteps > 32) throw Error('slab bevelSteps must be 1–32');
     let cs = new CrossSection([orient(points)], 'Positive');
     cs = round2D(cs, round, roundSegs(round, roundSeg));
     const polys = cs.toPolygons();
     if (!bevel || polys.length !== 1) return new Shape(Manifold.extrude(cs, d, 0, 0, [1, 1], true));
     // A bevel too big for a thin outline folds the inset over itself; shrink it until it builds.
     for (let b = Math.min(bevel, d / 2 - 1e-4); b > 1e-4; b *= 0.6) {
-      try { return new Shape(chamferSlab(polys[0].map((v) => [v[0], v[1]]), d, b)); } catch { /* try smaller */ }
+      try { return new Shape(chamferSlab(polys[0].map((v) => [v[0], v[1]]), d, b, bevelSteps)); } catch { /* try smaller */ }
     }
     return new Shape(Manifold.extrude(cs, d, 0, 0, [1, 1], true));
   }
@@ -207,22 +208,31 @@ export async function loadKit() {
     return Array.from({ length: n + 1 }, (_, i) => { const a = ((a0 + ((a1 - a0) * i) / n) * Math.PI) / 180; return [cx + Math.cos(a) * r, cy + Math.sin(a) * r, z]; });
   }
   /** Extruded outline whose front and back edges are chamfered inward by b. */
-  function chamferSlab(poly, d, b) {
+  function chamferSlab(poly, d, b, steps = 1) {
     const p = orient(poly), n = p.length, nrm = [];
     for (let i = 0; i < n; i++) { const a = p[i], c = p[(i + 1) % n]; const dx = c[0] - a[0], dy = c[1] - a[1], l = Math.hypot(dx, dy) || 1; nrm.push([-dy / l, dx / l]); }
     const inset = p.map((v, i) => {
       const n1 = nrm[(i - 1 + n) % n], n2 = nrm[i]; let mx = n1[0] + n2[0], my = n1[1] + n2[1]; const ml = Math.hypot(mx, my) || 1; mx /= ml; my /= ml;
       const k = Math.min(3, 1 / Math.max(0.2, mx * n1[0] + my * n1[1])); return [v[0] + mx * b * k, v[1] + my * b * k];
     });
-    const rings = [[inset, d / 2], [p, d / 2 - b], [p, -(d / 2 - b)], [inset, -d / 2]];
+    // Turn the shoulder through a quarter circle, preserving the original
+    // cap vertices, dimensions and single-step chamfer by default.
+    const front = [[inset,d/2]];
+    for (let j=1;j<steps;j++) {
+      const angle = Math.PI*j/(2*steps), w = Math.sin(angle);
+      front.push([inset.map((a,i)=>a.map((x,k)=>x+(p[i][k]-x)*w)),d/2-b*(1-Math.cos(angle))]);
+    }
+    front.push([p,d/2-b]);
+    const rings = [...front,...front.slice().reverse().map(([q,z])=>[q,-z])];
+    const last = rings.length-1;
     const verts = [], tris = [];
     for (const [ring, z] of rings) for (const v of ring) verts.push(v[0], v[1], z);
-    for (let r = 0; r < 3; r++) for (let i = 0; i < n; i++) {
+    for (let r = 0; r < last; r++) for (let i = 0; i < n; i++) {
       const j = (i + 1) % n, A = r * n, B = (r + 1) * n;
       tris.push(A + i, B + i, B + j, A + i, B + j, A + j);
     }
     const cap = THREE.ShapeUtils.triangulateShape(inset.map((v) => new THREE.Vector2(v[0], v[1])), []);
-    for (const [a, b2, c] of cap) { tris.push(a, b2, c); tris.push(3 * n + a, 3 * n + c, 3 * n + b2); }
+    for (const [a, b2, c] of cap) { tris.push(a, b2, c); tris.push(last * n + a, last * n + c, last * n + b2); }
     const mesh = new wasm.Mesh({ numProp: 3, vertProperties: new Float32Array(verts), triVerts: new Uint32Array(tris) });
     mesh.merge();
     return new Manifold(mesh);

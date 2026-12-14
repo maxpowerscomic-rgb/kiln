@@ -34,6 +34,9 @@ function studio(scene, radius, floorY) {
 }
 
 const VIEW = {
+  'product': { az: -28, el: 14, showroom:true },
+  'showroom': { az: 48, el: 12, showroom:true },
+  'chase': { az: 218, el: 11, showroom:true },
   '3/4':   { az: 35, el: 22 },
   'front': { az: 0, el: 0, ortho: true },
   'side':  { az: 90, el: 0, ortho: true },
@@ -108,6 +111,15 @@ window.renderSheet = async (rows, { views, cell }) => {
       cam.position.copy(target).addScaledVector(dir, dist); cam.lookAt(target);
       if (V.el >= 89) { cam.up.set(0, 0, -1); cam.lookAt(target); }
       scene.background = new THREE.Color(V.sil ? 0xffffff : 0xc9ced4);
+      if(V.showroom){
+        scene.environmentIntensity=.84;
+        scene.getObjectByName('__floor').scale.setScalar(35);
+        scene.fog=new THREE.FogExp2(0x152332,.082/radius);
+        scene.background=new THREE.Color(0x202c3a);
+        scene.getObjectByName('__floor').material=new THREE.MeshStandardMaterial({color:0x243040,roughness:.6});
+        const edge=new THREE.DirectionalLight(0xc5e9ff,2.6);
+        edge.position.set(-2,1,-1); scene.add(edge);
+      }
       fxh.setVisible(!(V.sil || V.parts || V.wire));
       if (V.sil) { meshes.forEach((m) => (m.material = new THREE.MeshBasicMaterial({ color: 0x111111 }))); }
       if (V.sil || V.el >= 89) scene.getObjectByName('__floor').visible = false;

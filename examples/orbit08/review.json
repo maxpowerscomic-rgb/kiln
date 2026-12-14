@@ -1,0 +1,16 @@
+{
+  "reference":"examples/orbit08/concept.png",
+  "align":{
+    "profile":{"crop":[20,28,974,410],"origin":[500,371],"ppm":199,"marks":{"wheel_front_right":[797,288],"wheel_rear_right":[195,282],"wing":[150,136],"canopy_glass":[475,146]}},
+    "front":{"crop":[10,488,468,807],"origin":[236,769],"ppm":182,"marks":{"mouth":[236,727],"headlights":[373,709]}},
+    "plan":{"crop":[978,15,1760,402],"origin":[1369,195],"ppm":146,"marks":{"wing":[1060,195],"canopy_glass":[1380,195]}}
+  },
+  "rows":[
+    {"label":"concept","reference":true},
+    {"label":"base"},
+    {"mode":"silhouette"},
+    {"mode":"reflection"},
+    {"label":"low aero","options":{"lift":0},"allow":["struts","pins","stabilizers","wing","wing_leading_edge"]},
+    {"label":"open","options":{"roof":"open"},"allow":["canopy_glass"]}
+  ]
+}

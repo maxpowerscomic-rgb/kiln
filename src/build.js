@@ -55,13 +55,15 @@ export function normStates(states) {
   return out;
 }
 export const optionsFile = (abs) => abs.replace(/\.kiln\.js$/, '.options.json');
-export async function buildAsset(file, { timeline = true, options = null, breakable = true, cache, locks = true, draft = false, textures = true } = {}) {   // locks: false ignores assets/<id>.lock.json; draft: parts only, no wear, levels or pieces
+export async function buildAsset(file, { timeline = true, options = null, breakable = true, cache, locks = true, draft = false, geometryOnly = false, textures = true } = {}) {   // locks: false ignores assets/<id>.lock.json; draft: parts only, no wear, levels or pieces
   const abs = path.resolve(file), T = { t0: performance.now() }, lap = (name) => { const n = performance.now(); T[name] = Math.round((T[name] || 0) + n - T.last); T.last = n; };    // stage timings (built.timings), always on
   T.last = T.t0;
+  if (geometryOnly && !draft) throw Error("geometryOnly requires draft mode");
   const k = await loadKit();
   // Reusable parametric pieces (gem, hoop, rivets, ...) live in src/parts.js as k.parts.*
   if (fs.existsSync(new URL('./parts.js', import.meta.url))) k.parts = (await import('./parts.js')).makeParts(k);
   Object.assign(k, (await import('./detail.js')).makeDetail(k));
+  k.batch = (await import('./batch.js')).makeBatch(k);
   k.vehicle = (await import('./vehicle.js')).makeVehicle(k);
   k.rocks = (await import('./rockkit.js')).makeRocks(k);
   Object.assign(k, (await import('./blend.js')).makeBlend(k));
@@ -115,6 +117,7 @@ export async function buildAsset(file, { timeline = true, options = null, breaka
     if (p.card) { p.tris = p.geometry.index.count / 3; continue; }          // a card set is already indexed, with its own uv and shading
     let g = p.voxel ? voxelize(p.geometry, p.voxel) : p.shape.copies ? p.geometry : toCreasedNormals(p.geometry.toNonIndexed(), (p.smooth * Math.PI) / 180);
     g.computeBoundingBox();
+    if (geometryOnly) { p.geometry = g; p.tris = g.attributes.position.count / 3; continue; }
     if (p.surf) { p.flat = g; p.tris = g.attributes.position.count / 3; continue; }
     // Height bands cut the triangles exactly at their edges, so colour boundaries are crisp.
     if (p.paint && !p.voxel) {
@@ -175,7 +178,7 @@ export async function buildAsset(file, { timeline = true, options = null, breaka
     p.tris = g.index.count / 3;
   }
   lap('parts');
-  const baked = baking ? unwrapBaked(parts, drawn, meta) : null;
+  const baked = baking && !geometryOnly ? unwrapBaked(parts, drawn, meta) : null;
   lap('bake');                                  // the unwrap and chart layout (Node); the texture bake itself runs in the browser inside export
   const bounds = new THREE.Box3();
   for (const p of parts) bounds.union(p.geometry.boundingBox);

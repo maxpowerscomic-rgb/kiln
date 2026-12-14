@@ -1,0 +1,91 @@
+{
+  "axles": [
+    {
+      "x": 0.905,
+      "y": 0.425,
+      "z": 1.49,
+      "r": 0.425,
+      "w": 0.345,
+      "rim": "turbine",
+      "rimR": 0.319,
+      "tread": "slick",
+      "seg": 32
+    },
+    {
+      "x": 0.91,
+      "y": 0.465,
+      "z": -1.52,
+      "r": 0.465,
+      "w": 0.42,
+      "rim": "turbine",
+      "rimR": 0.345,
+      "tread": "slick",
+      "seg": 32
+    }
+  ],
+  "rows": [
+    {
+      "label": "rest",
+      "drive": {
+        "speed": 15,
+        "steer": 0,
+        "time": 0,
+        "braking": 0
+      }
+    },
+    {
+      "label": "entry",
+      "drive": {
+        "speed": 15,
+        "steer": 4,
+        "time": 0.13,
+        "braking": 0
+      }
+    },
+    {
+      "label": "apex",
+      "drive": {
+        "speed": 15,
+        "steer": 9,
+        "time": 0.26,
+        "braking": 0
+      }
+    },
+    {
+      "label": "counter",
+      "drive": {
+        "speed": 15,
+        "steer": -9,
+        "time": 0.39,
+        "braking": 0
+      }
+    },
+    {
+      "label": "brake",
+      "drive": {
+        "speed": 15,
+        "steer": 0,
+        "time": 0.52,
+        "braking": 0.65
+      }
+    }
+  ],
+  "clearance": [
+    [
+      "body_shell",
+      "wheel_front_left"
+    ],
+    [
+      "body_shell",
+      "wheel_front_right"
+    ],
+    [
+      "body_shell",
+      "wheel_rear_left"
+    ],
+    [
+      "body_shell",
+      "wheel_rear_right"
+    ]
+  ]
+}

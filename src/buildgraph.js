@@ -200,8 +200,7 @@ export function graphText(nodes) {
  * only when the asset is provably the same code and the same inputs, and only for assets that behave deterministically:
  *   1. a static screen refuses assets whose source or imports contain Math.random(, Date., new Date, fs., node: imports, require(, process.env,
  *      process.hrtime or performance.now (a cheap text screen: it can refuse an asset that only mentions them in a comment);
- *   2. an asset that holds something a cache cannot store (a function in a part's settings other than a per-triangle paint rule, scattered
- *      copies, cut-out cards, a straightening function for baked bends) is refused;
+ *   2. an asset that holds something a cache cannot store (a function in a part's settings other than a per-triangle paint rule, cut-out cards, a straightening function for baked bends) is refused;
  *   3. a new entry is "unverified": the next build of the asset runs the code again and compares the two results byte for byte before the
  *      entry is trusted; a mismatch records the asset as uncacheable (cache entry kind "uncacheable") and it is never served.
  */
@@ -230,7 +229,7 @@ export function serializeCore({ parts, baked, effects, anchors, bounds, cardAtla
   if (cardAtlas) throw new Uncacheable('cut-out cards');
   const geoms = [], blobs = [];
   const metas = parts.map((p) => {
-    if (p.card || p.shape?.copies || p.shape?.cardset) throw new Uncacheable(`scattered copies or cards in part "${p.name}"`);
+    if (p.card || p.shape?.cardset) throw new Uncacheable(`scattered copies or cards in part "${p.name}"`);
     if (p.shape?.rest) throw new Uncacheable(`a straightening function (bend with a baked surface) in part "${p.name}"`);
     const f = {};
     for (const [k, v] of Object.entries(p)) {
@@ -239,7 +238,7 @@ export function serializeCore({ parts, baked, effects, anchors, bounds, cardAtla
       f[k] = v;
     }
     const mesh = raw(p.shape.m.getMesh()); blobs.push(mesh.vertProperties, mesh.triVerts); geoms.push(p.geometry);
-    return { fields: f, paint: p.paint ? p.paint.map((r) => ({ swatch: r.swatch, ...(r.band && { band: r.band }), ...(r.where && { perTriangle: true }) })) : null, numProp: mesh.numProp, vp: mesh.vertProperties.byteLength, tv: mesh.triVerts.byteLength };
+    return { copies: partFacts(p).copies, fields: f, paint: p.paint ? p.paint.map((r) => ({ swatch: r.swatch, ...(r.band && { band: r.band }), ...(r.where && { perTriangle: true }) })) : null, numProp: mesh.numProp, vp: mesh.vertProperties.byteLength, tv: mesh.triVerts.byteLength };
   });
   // the replay (kiln build writes it as <id>.timeline.json and .timeline.glb): the source lines, the per-line states and each work-in-progress shape's geometry
   const tl = timeline ? { source: timeline.source, states: timeline.states, ids: timeline.shapes.map((x) => x.id), count: timeline.shapes.length } : null;
@@ -254,7 +253,7 @@ export function deserializeCore(buf, k) {
   let off = 8 + hl + gl; const take = (T, bytes) => { const out = new T(buf.buffer.slice(buf.byteOffset + off, buf.byteOffset + off + bytes)); off += bytes; return out; };
   const parts = H.metas.map((m, i) => {
     const vertProperties = take(Float32Array, m.vp), triVerts = take(Uint32Array, m.tv); let solid = null;
-    const shape = { copies: undefined, rest: null, get m() { return (solid ||= new k.Manifold(new k.Mesh({ numProp: m.numProp, vertProperties, triVerts }))); } };
+    const shape = { copies: m.copies || undefined, rest: null, get m() { return (solid ||= new k.Manifold(new k.Mesh({ numProp: m.numProp, vertProperties, triVerts }))); } };
     return { ...m.fields, paint: m.paint ? m.paint.map((r) => ({ ...r, where: r.perTriangle ? () => false : undefined })) : null, shape, geometry: geoms[i] };
   });
   const bounds = new THREE.Box3(new THREE.Vector3(...H.bounds.min), new THREE.Vector3(...H.bounds.max));
@@ -271,7 +270,7 @@ export function runLookup(cache, file, optionValues, k, timeline = false) {
   const files = importClosure(file), why = screenSource(files);
   if (why) { cache.note('run', 'uncacheable'); return { state: 'uncacheable', reason: why }; }
   const base = file.replace(/\.kiln\.js$/, ''), side = SIDECARS.map((e) => (fs.existsSync(base + e) ? fs.readFileSync(base + e) : ''));
-  const codeKey = cache.key('runcode', files.map(([f, t]) => [path.relative(ROOT, f), t]), side), key = cache.key('run', codeKey, optionValues, { timeline: !!timeline });
+  const codeKey = cache.key('runcode-v2', files.map(([f, t]) => [path.relative(ROOT, f), t]), side), key = cache.key('run', codeKey, optionValues, { timeline: !!timeline });
   const bad = cache.get('uncacheable', codeKey); if (bad) { cache.note('run', 'uncacheable'); return { state: 'uncacheable', reason: bad.toString(), codeKey, key }; }
   const entry = cache.get('run', key); if (!entry) return { state: 'miss', key, codeKey };
   const ok = cache.get('runok', key);

@@ -1,0 +1,6 @@
+[
+  ["Lagoon",{}],
+  ["Solar Flare",{"paint":"red","accent":"white","graphics":"twin","roof":"open","lift":0.22}],
+  ["After Hours",{"paint":"black","accent":"teal","graphics":"stealth","lift":0}],
+  ["Daybreak",{"paint":"blue","accent":"orange","graphics":"sunrise","roof":"open","lift":0.15}]
+]

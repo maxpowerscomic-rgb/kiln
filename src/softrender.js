@@ -14,6 +14,8 @@ import { restPose, clipPose, turnPose, worldOf, skin, jointPositions } from './r
 
 /** Camera bases: right, up, toward the viewer. Character faces +Z; its left (+X) is on the right in the front view. */
 const VIEWS = {
+  profile: [[0,0,1],[0,1,0],[-1,0,0]],
+  plan: [[0,0,1],[1,0,0],[0,1,0]],
   front: [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
   back: [[-1, 0, 0], [0, 1, 0], [0, 0, -1]],
   side: [[0, 0, -1], [0, 1, 0], [1, 0, 0]],                      // from the character's left: it faces screen left
@@ -37,8 +39,8 @@ export function canvas(w, h, bg = BG) {
  * cx (world x or z at the cell's centre, default 0), ground (pixels from the cell top to y = 0), skeleton, ss (supersampling) }.
  * Returns { joints: [[sx, sy]] } screen positions of the joints in canvas pixels.
  */
-export function drawFrame(cv, m, pose, { view = 'front', ppm, ground, ox = 0, oy = 0, cw, ch, skeleton = false, ss = 2, cx = 0 }) {   // cx: the screen-right offset (metres) at the cell's centre
-  const [R, U, F] = VIEWS[view].map((v) => new THREE.Vector3(...v)), W = worldOf(m, pose), P = skin(m, W);
+export function drawFrame(cv, m, pose, { view = 'front', ppm, ground, ox = 0, oy = 0, cw, ch, skeleton = false, ss = 2, cx = 0, mode = "shaded", phase = 0, rigid = false }) {   // cx: the screen-right offset (metres) at the cell's centre
+  const [R, U, F] = VIEWS[view].map((v) => new THREE.Vector3(...v)), W = worldOf(m, pose), P = rigid ? m.meshes.map(me=>me.pos) : skin(m, W);
   const w = cw * ss, h = ch * ss, s = ppm * ss, g = ground * ss, col = new Float32Array(w * h * 3), z = new Float32Array(w * h).fill(-Infinity);
   for (let i = 0; i < w * h; i++) col.set([BG[0], BG[1], BG[2]], i * 3);
   const proj = (x, y, zz) => [w / 2 + s * (x * R.x + y * R.y + zz * R.z - cx), g - s * (x * U.x + y * U.y + zz * U.z), x * F.x + y * F.y + zz * F.z];
@@ -63,6 +65,17 @@ export function drawFrame(cv, m, pose, { view = 'front', ppm, ground, ox = 0, oy
         if (w0 < -1e-6 || w1 < -1e-6 || w2 < -1e-6) continue;
         const d = w0 * Z0 + w1 * Z1 + w2 * Z2, k = y * w + x; if (d <= z[k]) continue;
         z[k] = d;
+        if (mode === 'silhouette' || mode === 'reflection') {
+          let value = 239;
+          if (mode === 'reflection') {
+            const normals = me.normals;
+            const dot = i => normals[i*3]*U.x + normals[i*3+1]*U.y + normals[i*3+2]*U.z;
+            const ny = normals ? w0*dot(i0)+w1*dot(i1)+w2*dot(i2) : n.dot(U);
+            value = 109 + 101*Math.cos(22*ny+phase);
+          }
+          col[k*3] = col[k*3+1] = col[k*3+2] = value;
+          continue;
+        }
         for (let q = 0; q < 3; q++) col[k * 3 + q] = Math.min(255, 255 * shade * (w0 * C[i0 * 3 + q] + w1 * C[i1 * 3 + q] + w2 * C[i2 * 3 + q]));
       }
     }

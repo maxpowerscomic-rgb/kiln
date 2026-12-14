@@ -35,6 +35,9 @@
  * kiln engine-check <asset|all> [--engine=three|three-node|godot]  load the built GLB and contract the way a game does and verify what the contract promises (docs/engine-check.md); exit 0 ok, 1 a check failed, 3 engine not installed
  * kiln kit list | check <id>             a kit's rules (kits/<id>.kit.json): every member built and checked for grid, measurements, origin, names, palette, connectors
  * kiln exemplars build | find --family=<f> --style=<s> --project=<p> [--n=2] | list  the exemplar index (exemplars/index.json, generated) and compact source-free examples of accepted assets, never across a project boundary the owner has not opened (docs/exemplars.md)
+ * kiln verify <asset> [--mode=draft|review|final] [--changed=path,path] [--tests=all]
+ * kiln lookup <phrase> [--asset=id]  up to five local matches
+ * kiln study <asset> [review.json] [--out=sheet.png]  fast geometry and motion review
  * kiln draft brief.json --out=fresh-directory   compile editable asset or scene recipes and GLBs
  * kiln pack input.glb --out=output.glb [--share] [--web]  Meshopt GLB or Brotli transport (.glb.br)
  * kiln pose-audit <rig.glb> <clip> [--settings=file.json]  sampled joint jumps, contacts, slack and edge stretch
@@ -60,17 +63,17 @@ const assetFile = (n) => {
 };
 const allAssets = () => fs.readdirSync(path.join(ROOT, 'assets')).filter((f) => f.endsWith('.kiln.js') && !f.startsWith('_')).map((f) => path.join(ROOT, 'assets', f));
 
-async function build(file, { sheet = true } = {}) {
+async function build(file, { sheet = true, review = false } = {}) {
   const { buildAsset } = await import('../src/build.js');
   const { exportGLB, exportTimeline } = await import('../src/export.js');
   const { check } = await import('../src/check.js');
   const { makeContract } = await import('../src/contract.js');
   const t0 = Date.now();
-  const built = await buildAsset(file);
+  const built = await buildAsset(file, review ? {timeline:false} : {});
   const stage = (await import('../src/buildgraph.js')).stageTimer(built.timings);      // stage times: report.timings (always); printed with --timings or in incremental mode
-  const name = built.meta.name, stg = (await import('../src/promote.js')).staging(OUT, name), glb = path.join(stg.dir, name + '.glb');
-  await stage('export', () => exportGLB(built, glb));
-  await exportTimeline(built, path.join(stg.dir, name));
+  const name = built.meta.name, stg = review ? null : (await import('../src/promote.js')).staging(OUT, name), glb = review ? null : path.join(stg.dir, name + '.glb');
+  if (!review) await stage('export', () => exportGLB(built, glb));
+  if (!review) await exportTimeline(built, path.join(stg.dir, name));
   const report = { ...(await stage('check', async () => check(built))), glb, ref: built.meta.ref || null, refImages: built.meta.refImages || [], ms: Date.now() - t0 };
   // Contract v2 (docs/contract.md): --contract-rig adds the rig block to the plain build's contract (the skinned model is still kiln build --rig).
   const cctx = { file, ...(flags['contract-rig'] && await rigBlockFor(built)) };
@@ -82,6 +85,13 @@ async function build(file, { sheet = true } = {}) {
   await stage('check', async () => (await import('../src/gates.js')).gateReport(built, report, { contract, required }));   // measured checks and gates (docs/checks.md): report.defects; fail-gated ones (an invalid contract among them) become errors
   report.lods = (built.lods || []).map((L) => ({ level: L.level, share: L.share, tris: L.tris, scene: 'kiln_lod' + L.level, dropped: L.dropped }));
   report.options = built.options.values;
+  if (review) {
+    stage.finish();
+    report.cache = built.runCache?.state;
+    if(built.runCache?.reason) report.cache += ' '+built.runCache.reason.slice(0,80);
+    report.checks.skipped = [...(report.checks.skipped||[]),{check:'export and watch'}];
+    return report;
+  }
   // A state that changes the shape (through options) is its own model file beside the main one.
   // (incremental mode reuses a state model whose source and option values are the same as in an earlier build: src/buildgraph.js stateModel)
   await stage('states', async () => { const { stateModel } = await import('../src/buildgraph.js'), inc = (await import('../src/cache.js')).incrementalCache(); for (const [sn, s] of Object.entries(built.states || {})) if (s.options) { const values = { ...built.options.values, ...s.options }, out = path.join(stg.dir, `${name}.state-${sn}.glb`); await stateModel(file, values, out, async () => { const b2 = await buildAsset(file, { timeline: false, options: values }); await exportGLB(b2, out); }, inc); } });
@@ -256,14 +266,25 @@ function print(r) {
 
 try {
   // Inside a modelling job the number of build/look commands is capped, so an agent cannot polish forever.
-  if (process.env.KILN_JOB && (cmd === 'build' || cmd === 'look')) {
+  if (process.env.KILN_JOB && (cmd === 'build' || cmd === 'verify' || cmd === 'look')) {
     const f = path.join(OUT, `.job-${process.env.KILN_JOB}.count`), limit = +process.env.KILN_BUILD_LIMIT || 8;
     const n = (fs.existsSync(f) ? +fs.readFileSync(f, 'utf8') : 0) + 1; fs.mkdirSync(OUT, { recursive: true }); fs.writeFileSync(f, String(n));
     if (n > limit) { console.log(`Build limit reached (${limit}). Do not build or look again. Write your final summary now.`); process.exit(2); }
     if (n === limit) console.log(`Note: this is your last build or look (${limit} of ${limit}).`);
     else console.log(`(build or look ${n} of ${limit})`);
   }
-  if (cmd === 'draft') {
+  if (cmd === 'lookup') {
+    console.log((await import('../src/verify.js')).lookup(ROOT,args.join(' '),flags.asset?assetFile(flags.asset):null));
+  } else if (cmd === 'verify') {
+    if(args.length!==1) throw Error('verify requires one asset');
+    await (await import('../src/verify.js')).verify({root:ROOT,out:OUT,file:assetFile(args[0]),flags,build,strict:strictErrors});
+  } else if (cmd === 'study') {
+    const {study} = await import('../src/study.js');
+    const file = assetFile(args[0]), config = args[1] ? JSON.parse(fs.readFileSync(args[1],'utf8')) : {};
+    fs.mkdirSync(OUT,{recursive:true});
+    const out = flags.out || path.join(OUT,path.basename(file,'.kiln.js')+'.study.png');
+    console.log(JSON.stringify(await study(file,config,out),null,2));
+  } else if (cmd === 'draft') {
     if (typeof flags.out !== 'string') throw Error('draft requires --out=fresh-directory');
     const {draft} = await import('../src/semantic.js');
     console.log(JSON.stringify(await draft(JSON.parse(fs.readFileSync(args[0],'utf8')),flags.out),null,2));
