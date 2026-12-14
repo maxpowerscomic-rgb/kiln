@@ -23,7 +23,8 @@ export function capabilities(query='',dir=library,limit=5){
       const p=loadPackage(path.join(dir,file));
       if(file!==p.id+'.json')throw Error('package name mismatch');
       items.push({type:'extension',id:p.id,summary:p.summary,tags:p.tags.join(' '),
-        example:{use:p.id,name:p.id,version:p.version,params:p.example||{}},params:Object.keys(p.params||{})});
+        example:{use:p.id,name:p.id,version:p.version,params:p.example||{}},params:Object.keys(p.params||{}),
+        ...(query.trim()===p.id?{definitions:p.params,anchors:Object.keys(p.anchors||{}),sha256:digest(p)}:{})});
     }catch(e){invalid.push(file+': '+e.message.slice(0,140))}
   }
   const q=words(query);

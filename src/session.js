@@ -1,3 +1,5 @@
+import {shapeArgs} from './shape-args.js';
+import {isDeepStrictEqual} from 'node:util';
 // Serial, client-owned JSON lines. No daemon or shared mutable job state.
 import {createInterface} from 'node:readline';
 import fs from 'node:fs';
@@ -10,6 +12,7 @@ import {SWATCHES} from './palette.js';
 import {study} from './study.js';
 import {capabilities} from './capabilities.js';
 
+import {editBrief,checkScope} from './session-edit.js';
 const palette=new Map(SWATCHES.map(([name,top])=>[name,top]));
 export async function createSession(dir,out){
   const kit=await loadKit();
@@ -17,6 +20,11 @@ export async function createSession(dir,out){
   return async request=>{
     const start=performance.now();
     if(request.op==='find')return capabilities(request.query,dir);
+    if(request.revision!==undefined&&request.revision!==revision)throw Error('Stale revision, current '+revision);
+    if(request.op==='source'){
+      if(!current)throw Error('Open a brief first');
+      return structuredClone({revision,source:sourceOf(current.plan,current.brief.budget),brief:current.brief,lock:current.plan.packages});
+    }
     if(request.op==='save'){
       if(!current)throw Error('Open a brief first');
       const dest=path.join(out,current.plan.name+'-'+revision);
@@ -27,59 +35,49 @@ export async function createSession(dir,out){
       fs.writeFileSync(path.join(dest,'extensions.lock.json'),JSON.stringify(current.plan.packages,null,2));
       return {revision,dest};
     }
-    let brief;
-    if(request.op==='open')brief=structuredClone(request.brief);
-    else if(request.op==='edit'||request.op==='preview'){
-      if(!current)throw Error('Open a brief first');
-      brief=structuredClone(current.brief);
-      if(request.op==='edit'){
-        if(request.component){
-          const c=brief.components?.find(c=>c.name===request.component);
-          if(!c)throw Error('Unknown component '+request.component);
-          if(request.params)c.params={...c.params,...request.params};
-          if(request.at)c.at=request.at;
-        }else if(!request.overrides)throw Error('Specify component or overrides');
-        for(const [key,patch] of Object.entries(request.overrides||{})){
-          brief.overrides??={};
-          if(patch===null)delete brief.overrides[key];
-          else brief.overrides[key]={...brief.overrides[key],...patch};
-        }
-      }
-    }else throw Error('Use open, edit, preview, find, save or close');
+    if(!['open','edit','preview','inspect'].includes(request.op))throw Error('Use open, edit, inspect, preview, find, save or close');
+    const opening=request.op==='open';
+    if(!opening&&!current)throw Error('Open a brief first');
+    if(request.op==='inspect')return structuredClone({revision,components:current.brief.components??[],anchors:current.plan.anchors,packages:current.plan.packages});
+    const brief=opening?structuredClone(request.brief):request.op==='preview'?current.brief:editBrief(current.brief,request);
+    const registry=opening?new Map():new Map(current.registry);
     if(!['custom','vehicle','walkway','facade'].includes(brief?.kind))throw Error('Session supports primitive assembly briefs only');
-    const plan=expand(brief,dir);
+    const plan=request.op==='preview'?current.plan:expand(brief,dir,registry);
+    if(opening&&request.lock!==undefined&&!isDeepStrictEqual(request.lock,plan.packages))
+      throw Error('Extension lock mismatch: '+plan.packages.map(p=>p.id).join(', '));
     if(!plan.parts.length)throw Error('Empty plan');
-    const next=new Map(),hashes=new Map(),changed=[],bounds=new Box3();
-    let builds=0;
+    const next=new Map(),hashes=new Map(),placed=new Map(),bounds=new Box3();
+    let builds=0,placements=0;
     const parts=plan.parts.map(p=>{
-      const key=JSON.stringify([p.shape,p.size,p.round??0]);
+      const args=shapeArgs(p),key=JSON.stringify([p.shape,args]);
       let g=next.get(key)||cache.get(key);
       if(!g){
-        const shape=kit[p.shape](...p.size,...(p.round?[{round:p.round}]:[]));
-        try{g=manifoldGeometry(shape.m)}finally{shape.m.delete()}
+        const shape=kit[p.shape](...args);
+        try{g=manifoldGeometry(shape.m);if(!g.index?.count)throw Error("Empty mesh "+p.name)}finally{shape.m.delete()}
         builds++;
       }
       next.set(key,g);
       const hash=JSON.stringify(p);
       hashes.set(p.name,hash);
-      if(previous.get(p.name)!==hash)changed.push(p.name);
-      const geometry=g.clone();
-      if(p.rotate){
-        const [x,y,z]=p.rotate.map(a=>a*Math.PI/180);
-        geometry.rotateX(x);geometry.rotateY(y);geometry.rotateZ(z);
+      const placement=JSON.stringify([key,p.rotate,p.at]);
+      const prior=current?.placed.get(p.name);
+      let geometry=prior?.placement===placement?prior.geometry:null;
+      if(!geometry){
+        geometry=g.clone();
+        if(p.rotate){
+          const [x,y,z]=p.rotate.map(a=>a*Math.PI/180);
+          geometry.rotateX(x);geometry.rotateY(y);geometry.rotateZ(z);
+        }
+        geometry.translate(...p.at);geometry.computeBoundingBox();
+        placements++;
       }
-      geometry.translate(...p.at);geometry.computeBoundingBox();
+      placed.set(p.name,{placement,geometry});
       bounds.union(geometry.boundingBox);
       const color=palette.get(p.swatch);
       if(!color)throw Error('Unknown swatch '+p.swatch);
       return {name:p.name,geometry,tris:geometry.index.count/3,surf:{color}};
     });
-    for(const name of previous.keys())if(!hashes.has(name))changed.push(name);
-    if(request.only){
-      if(!Array.isArray(request.only))throw Error('only must be an array of part names');
-      const bad=changed.filter(n=>!request.only.includes(n));
-      if(bad.length)throw Error('Outside edit scope: '+bad.slice(0,8).join(', '));
-    }
+    const changed=checkScope(previous,hashes,request.only);
     let sheet;
     if(request.image||request.op==='preview'){
       fs.mkdirSync(out,{recursive:true});
@@ -87,9 +85,9 @@ export async function createSession(dir,out){
       await study(null,{rows:[{mode:request.mode}]},sheet,{parts,bounds,meta:{}});
     }
     if(request.op!=='preview'||changed.length)revision++;
-    current={brief,plan};cache=next;previous=hashes;
+    current={brief,plan,registry,placed};cache=next;previous=hashes;
     return {revision,ms:+(performance.now()-start).toFixed(1),parts:parts.length,triangles:parts.reduce((s,p)=>s+p.tris,0),
-      geometryBuilds:builds,reused:parts.length-builds,changed:changed.length,names:changed.slice(0,8),sheet};
+      geometryBuilds:builds,placements,reused:parts.length-builds,changed:changed.length,names:changed.slice(0,8),sheet};
   };
 }
 export async function session(dir,out,asset){

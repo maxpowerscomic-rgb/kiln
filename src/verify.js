@@ -24,7 +24,7 @@ const suites={
   placement:['batch','dsl-repeat-deform'],
   motion:['orbit-study','softrender'],
   surfaces:['surfaces'],
-  extensions:['extensions','semantic','native-session'],
+  extensions:['extensions','semantic','native-session','agent-session'],
   character:['character-edit'],
   verify:['verify'],
 };
@@ -113,7 +113,7 @@ export async function verify({root,out,file,flags,build,strict}){
 export function affected(root,paths){
   const scopes=new Set();
   for(const f of paths){
-    if(/^extensions\/[^/]+\.json$/.test(f)||['src/extensions.js','src/semantic.js','src/session.js','src/native-session.js','src/capabilities.js'].includes(f)){
+    if(/^extensions\/[^/]+\.json$/.test(f)||['src/extensions.js','src/semantic.js','src/session.js','src/session-edit.js','src/shape-args.js','src/native-session.js','src/capabilities.js'].includes(f)){
       scopes.add('extensions');continue;
     }
     if(/^assets\/[^/]+\.kiln\.js$/.test(f)){

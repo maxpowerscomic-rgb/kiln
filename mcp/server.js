@@ -11,6 +11,7 @@
  * stdout carries MCP protocol messages only. Everything else goes to stderr.
  */
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -235,7 +236,41 @@ tool('kiln_capabilities', {
   inputSchema: { query: z.string().max(300), limit: z.number().int().min(1).max(10).optional() },
 }, async ({query,limit})=>{
   const {capabilities}=await import('../src/capabilities.js');
-  return {content:[text(JSON.stringify(capabilities(query,path.join(ROOT,'extensions'),limit)))]};
+  return {content:[text(JSON.stringify(capabilities(query,contained(path.join(ROOT,'extensions')),limit)))]};
+});
+
+// One draft per stdio connection. The tool queue serializes access. Only
+// JSON recipes reach this handler, never executable native asset paths.
+let draftSession,draftDir;
+function closeDraft(){
+  if(draftDir)fs.rmSync(draftDir,{recursive:true,force:true});
+  draftSession=draftDir=undefined;
+}
+process.once('exit',closeDraft);
+tool('kiln_draft', {
+  title:'Compose and refine a reusable draft',
+  description:'One live draft per connection. Open a brief with id, kind custom and components from kiln_capabilities. Edit atomically with edits [{component,params,at}, {add:{use,name}}, {remove:name}, {overrides:{part:{swatch}}}]. Use revision to reject stale edits. Preview returns an image. Source returns standalone Kiln code plus the reusable brief. No project writes.',
+  inputSchema:{
+    op:z.enum(['open','edit','inspect','preview','source','close']),
+    brief:z.record(z.string(),z.unknown()).optional(),
+    edits:z.array(z.record(z.string(),z.unknown())).min(1).max(256).optional(),
+    only:z.array(z.string()).optional(),revision:z.number().int().nonnegative().optional(),
+    mode:z.enum(['studio','silhouette','reflection','draft']).optional(),image:z.boolean().optional()
+  }
+},async args=>{
+  if(args.op==='close'){closeDraft();return {content:[text('Closed')]} }
+  if(JSON.stringify(args).length>262144)throw Error('Draft request exceeds 256 KiB');
+  if(!draftSession){
+    const {createSession}=await import('../src/session.js');
+    draftDir??=fs.mkdtempSync(path.join(os.tmpdir(),'kiln-draft-'));
+    draftSession=await createSession(contained(path.join(ROOT,'extensions')),draftDir);
+  }
+  const {sheet,...result}=await draftSession(args);
+  const content=[text(JSON.stringify(result))];
+  if(sheet){
+    try{content.push(image(sheet).block)}finally{fs.rmSync(sheet,{force:true})}
+  }
+  return {content};
 });
 
 tool('kiln_build', {

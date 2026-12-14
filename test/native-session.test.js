@@ -40,3 +40,18 @@ test('studio changes Luna shading without altering geometry or later default ren
   assert.ok(body(0).equals(body(2)));
   assert.ok(!body(0).equals(body(1)));
 });
+
+test('native processed mesh reuse agrees pixel for pixel with cold geometry',async t=>{
+  const out=temp(t),file='assets/luna.kiln.js';
+  const send=nativeSession(file,out);
+  await send({op:'open',options:{pressure:9,enamel:'cherry'}});
+  const info=await send({op:'inspect'});
+  assert.ok(info.definitions.enamel.choices.includes('jade'));
+  const options={pressure:12,enamel:'jade'};
+  const edit=await send({op:'edit',options,only:['housing','needle'],image:true,mode:'studio'});
+  assert.ok(edit.meshReuses>0&&edit.meshReuses<edit.parts);
+  await assert.rejects(send({op:'edit',revision:1,options}),/Stale revision/);
+  const png=fs.readFileSync(edit.sheet);
+  const cold=await nativeSession(file,out)({op:'open',options,image:true,mode:'studio'});
+  assert.ok(png.equals(fs.readFileSync(cold.sheet)));
+});

@@ -1,3 +1,4 @@
+import {shapeArgs} from './shape-args.js';
 // Portable, data-only templates. Expansion produces plain Kiln brief records.
 // No code loading, eval, remote resolution or implicit package dependencies.
 import {SWATCHES} from './palette.js';
@@ -69,15 +70,14 @@ function instance(pkg,use){
   };
   const parts=[],seen=new Set();
   for(const t of pkg.parts){
-    fields(t,['name','shape','size','at','swatch','round','row','rides'],'part');
+    fields(t,['name','shape','size','points','at','swatch','round','row','rides'],'part');
     const row=t.row;
     if(row)fields(row,['axis','count','span'],'row');
     const count=row?num(row.count):1, span=row?num(row.span):0;
     if(!Number.isInteger(count)||count<1||count>256||parts.length+count>512||span<0||(row&&!Object.hasOwn(axes,row.axis)))fail('invalid row');
-    const size=t.size.map(num);
-    if(({box:3,cyl:2,sphere:1})[t.shape]!==size.length||!size.every(x=>x>0))fail('bad dimensions for '+t.name);
-    const round=t.round===undefined?0:num(t.round);
-    if(round<0||round>Math.min(...size)/2||(round&&t.shape!=='box'))fail('invalid rounding');
+    const size=t.size.map(num),points=t.points?.map(p=>p.map(num));
+    const round=t.round===undefined?undefined:num(t.round);
+    shapeArgs({name:t.name,shape:t.shape,size,points,round});
     const swatch=t.swatch?.startsWith('$')?vars[t.swatch.slice(1)]:t.swatch;
     if(!SWATCHES.some(([name])=>name===swatch))fail('unknown swatch '+swatch);
     for(let i=0;i<count;i++){
@@ -86,7 +86,7 @@ function instance(pkg,use){
       seen.add(name);
       const pos=point(t.at);
       if(count>1)pos[axes[row.axis]]+=span*(i/(count-1)-.5);
-      parts.push({name,shape:t.shape,size,at:pos,swatch,...(round?{round}:{}),...(t.rides?{rides:prefix+checkName(t.rides)}:{})});
+      parts.push({name,shape:t.shape,size,...(points?{points}:{}),at:pos,swatch,...(round?{round}:{}),...(t.rides?{rides:prefix+checkName(t.rides)}:{})});
     }
   }
   for(const p of parts){
@@ -101,7 +101,7 @@ function instance(pkg,use){
   return {parts,anchors};
 }
 
-export function compose(uses,dir=library){
+export function compose(uses,dir=library,registry){
   if(!Array.isArray(uses)||uses.length>128)fail('expected up to 128 components');
   const parts=[],anchors=[],packages=new Map(),names=new Set(),sockets=new Map();
   for(const use of uses){
@@ -109,7 +109,8 @@ export function compose(uses,dir=library){
     if(names.has(use.name))fail('duplicate component '+use.name);
     names.add(use.name);
     if(!packages.has(id)){
-      const pkg=loadPackage(path.join(dir,id+'.json'));
+      const pkg=registry?.get(id)??loadPackage(path.join(dir,id+'.json'));
+      registry?.set(id,pkg);
       if(pkg.id!==id)fail('filename must match '+id);
       packages.set(id,pkg);
     }

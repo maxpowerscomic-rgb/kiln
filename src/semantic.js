@@ -1,3 +1,4 @@
+import {shapeArgs,shapeNames} from './shape-args.js';
 // A brief is data. Expand it to ordinary, editable Kiln source before building.
 // Coordinates below use bottom centres, +Y up and +Z forward.
 import {compose} from './extensions.js';
@@ -22,8 +23,8 @@ const count=x=>{
   return x;
 };
 
-export function expand(brief,dir){
-  const additions=compose(brief.components??[],dir);
+export function expand(brief,dir,registry){
+  const additions=compose(brief.components??[],dir,registry);
   const {kind,design={},palette={},overrides={},extra=[]}=brief;
   const parts=[], anchors=[], effects=[];
   const add=(name,shape,size,at,role,attrs={})=>parts.push({name,shape,size,at,role,...attrs});
@@ -76,10 +77,7 @@ export function expand(brief,dir){
     if(seen.has(name))throw Error('Duplicate part '+name);
     seen.add(name);
     const q={...p,...(Object.hasOwn(overrides,name)?overrides[name]:{}),name};
-    const arity={box:3,cyl:2,sphere:1};
-    if(typeof q.shape!=='string'||!Array.isArray(q.size)||!Object.hasOwn(arity,q.shape)||q.size?.length!==arity[q.shape])throw Error('Invalid shape '+name);
-    if(q.round!==undefined && (q.shape!=='box'||!Number.isFinite(q.round)||q.round<0||q.round>Math.min(...q.size)/2))throw Error('Invalid round '+name);
-    q.size.forEach(v=>positive(v,name));
+    shapeArgs(q);
     for(const a of [q.at,q.rotate??[0,0,0]])if(!Array.isArray(a)||a.length!==3||!a.every(Number.isFinite))throw Error('Invalid transform '+name);
     q.swatch??=colors[q.role]??'cream';
     return q;
@@ -99,10 +97,10 @@ export function sourceOf(plan,budget){
   const lines=['// Editable Kiln recipe. Keep the brief for a new draft.',
     'export const meta = '+json({name:plan.name,origin:'base',detail:'high',budget:budget??8000})+';',
     'export const relations = '+JSON.stringify(Object.fromEntries(plan.parts.filter(p=>p.relation).map(p=>[p.name,p.relation])),null,2)+';',
-    'export default ({part, box, cyl, sphere, anchor, fx, parts}) => ['];
+    'export default ({part, '+shapeNames.join(', ')+', anchor, fx, parts}) => ['];
   if(plan.kind==='humanoid')lines.push('  ...parts.humanoid('+json(plan.design)+').parts,');
-  for(const {name,shape,size,at,rotate,role,relation,round,...props} of plan.parts){
-    const g=shape+'('+size.join(',')+(round?', '+json({round}):'')+')'+(rotate?'.rot('+rotate.join(',')+')':'')+'.at('+at.join(',')+')';
+  for(const {name,shape,size,points,at,rotate,role,relation,round,...props} of plan.parts){
+    const g=shape+'('+shapeArgs({name,shape,size,points,round}).map(a=>json(a)).join(',')+')'+(rotate?'.rot('+rotate.join(',')+')':'')+'.at('+at.join(',')+')';
     lines.push('  part('+json(name)+', '+g+', '+json(props)+'),');
   }
   for(const a of plan.anchors)lines.push('  anchor(...'+json(a)+'),');

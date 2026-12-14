@@ -55,7 +55,7 @@ export function normStates(states) {
   return out;
 }
 export const optionsFile = (abs) => abs.replace(/\.kiln\.js$/, '.options.json');
-export async function buildAsset(file, { timeline = true, options = null, breakable = true, cache, locks = true, draft = false, geometryOnly = false, textures = true } = {}) {   // locks: false ignores assets/<id>.lock.json; draft: parts only, no wear, levels or pieces
+export async function buildAsset(file, { timeline = true, options = null, breakable = true, cache, locks = true, draft = false, geometryOnly = false, draftMeshes = null, textures = true } = {}) {   // locks: false ignores assets/<id>.lock.json; draft: parts only, no wear, levels or pieces
   const abs = path.resolve(file), T = { t0: performance.now() }, lap = (name) => { const n = performance.now(); T[name] = Math.round((T[name] || 0) + n - T.last); T.last = n; };    // stage timings (built.timings), always on
   T.last = T.t0;
   if (geometryOnly && !draft) throw Error("geometryOnly requires draft mode");
@@ -114,14 +114,25 @@ export async function buildAsset(file, { timeline = true, options = null, breaka
     return { ...s, voxel, card, finish: resolveFinish(s.finish), surf: baking && !card ? resolveSurf(s.surf || autoSurf(s), s.name) : null, status: s.shape.m.status(), volume: s.shape.m.volume(), geometry: card ? cardsGeometry(s.shape.cardset, cardAtlas.size) : s.shape.copies ? copiesGeometry(s.shape.copies) : manifoldGeometry(s.shape.m) };
   });
 
+  // A native option may affect arbitrary geometry. Compare actual raw mesh
+  // bytes before reusing crease processing, never trust option hints alone.
+  const meshHash=geometryOnly&&draftMeshes?(await import('./buildgraph.js')).hashGeometry:null;
   const all = new THREE.Box3();
   for (const p of parts) { p.geometry.computeBoundingBox(); all.union(p.geometry.boundingBox); }
 
   for (const p of parts) {
     // Non-indexed triangles with normals: creased for smooth parts, cube faces for voxel parts.
     if (p.card) { p.tris = p.geometry.index.count / 3; continue; }          // a card set is already indexed, with its own uv and shading
+    const key=meshHash&&!p.voxel&&!p.shape.copies ? meshHash(p.geometry)+'/'+p.smooth : null;
+    const prior=key&&(draftMeshes.next.get(key)||draftMeshes.previous.get(key));
+    if(prior){
+      p.geometry=prior;p.tris=prior.attributes.position.count/3;
+      draftMeshes.next.set(key,prior);draftMeshes.hits++;
+      continue;
+    }
     let g = p.voxel ? voxelize(p.geometry, p.voxel) : p.shape.copies ? p.geometry : toCreasedNormals(p.geometry.toNonIndexed(), (p.smooth * Math.PI) / 180);
     g.computeBoundingBox();
+    if(key)draftMeshes.next.set(key,g);
     if (geometryOnly) { p.geometry = g; p.tris = g.attributes.position.count / 3; continue; }
     if (p.surf) { p.flat = g; p.tris = g.attributes.position.count / 3; continue; }
     // Height bands cut the triangles exactly at their edges, so colour boundaries are crisp.
