@@ -25,6 +25,7 @@ const suites={
   motion:['orbit-study','softrender'],
   surfaces:['surfaces'],
   extensions:['extensions','semantic','native-session'],
+  character:['character-edit'],
   verify:['verify'],
 };
 export function chooseTests(root,scope){
@@ -116,6 +117,7 @@ export function affected(root,paths){
       scopes.add('extensions');continue;
     }
     if(/^assets\/[^/]+\.kiln\.js$/.test(f)){
+      if(f==='assets/court.kiln.js') scopes.add('character');
       if(f==='assets/luna.kiln.js') scopes.add('profile');
       if(f==='assets/orbit08.kiln.js') scopes.add('motion');
       continue;

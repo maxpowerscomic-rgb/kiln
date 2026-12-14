@@ -319,19 +319,33 @@ try {
     const options = flags.options ? JSON.parse(fs.readFileSync(flags.options,'utf8')) : null;
     const base = await buildAsset(assetFile(args[0]), {timeline:false});
     const donor = await buildAsset(assetFile(args[1]), {timeline:false, options});
-    const {asset, delta, bytes, full} = scopedVariant(base,donor,flags.parts.split(','),flags.budget===undefined ? undefined : Number(flags.budget));
+    const {asset, delta, bytes, full, renamed} = scopedVariant(base,donor,flags.parts.split(','),flags.budget===undefined ? undefined : Number(flags.budget));
     const report = (await import('../src/check.js')).check(asset);
+    const costs=asset.parts.map(p=>({name:p.name,levels:[p.tris,...asset.lods.map(l=>(l.parts.get(p.name)?.index.count||0)/3)]})).sort((a,b)=>b.levels[0]-a.levels[0]);
     if (report.errors.length) throw Error(report.errors.join('\n'));
     if (flags.out) {
       if (typeof flags.out !== 'string' || !flags.out.endsWith('.glb')) throw Error('Use --out=new.glb');
       const dir = fs.mkdtempSync(path.join(path.dirname(path.resolve(flags.out)),'.variant-'));
       try {
         const glb = path.join(dir,'result.glb');
-        await (await import('../src/export.js')).exportGLB(asset,glb);
+        const animated=flags.rig || (await import('../src/rig.js')).rigSpec(base);
+        if(animated){
+          const audit=await (await import('../src/character-edit.js')).animatedSwap(base,asset,delta,glb,dir,Number(flags.steps??12));
+          console.log(JSON.stringify(audit));
+          if(flags['max-stretch-mm']!==undefined){
+            const limit=Number(flags['max-stretch-mm']);
+            if(!audit.after||!Number.isFinite(limit)||limit<0)throw Error('Need clips and a nonnegative stretch limit');
+            if(audit.after.metres*1000>limit)throw Error('Swap rejected: '+audit.after.part+' stretched '+(audit.after.metres*1000).toFixed(2)+' mm > '+limit+' mm');
+          }
+        }else await (await import('../src/export.js')).exportGLB(asset,glb);
+        if(fs.existsSync(glb+'.png')){
+          if(fs.existsSync(flags.out))throw Error('Output already exists');
+          fs.copyFileSync(glb+'.png',flags.out+'.png',fs.constants.COPYFILE_EXCL);
+        }
         fs.copyFileSync(glb,flags.out,fs.constants.COPYFILE_EXCL);
       } finally { fs.rmSync(dir,{recursive:true,force:true}); }
     }
-    console.log(JSON.stringify({parts:delta.map(p=>p.name),bytes,full,lods:asset.lods.map(l=>l.tris),warnings:report.warnings,output:flags.out||null}));
+    console.log(JSON.stringify({renamed,costs:flags.costs?costs:costs.slice(0,3),parts:delta.map(p=>p.name),bytes,full,lods:asset.lods.map(l=>l.tris),warnings:report.warnings,output:flags.out||null}));
   } else if (cmd === 'build') {
     const files = args[0] === 'all' || !args.length ? allAssets() : args.map(assetFile);
     let failed = false;

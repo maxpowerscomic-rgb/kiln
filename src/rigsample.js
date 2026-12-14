@@ -34,7 +34,7 @@ export async function loadRig(file) {
   const imageOf = (tex) => (tex ? images.get(tex) || null : null);
   const meshes = [];
   for (const node of root.listNodes()) {
-    if (node.getSkin() !== skin || !node.getMesh()) continue;
+    if (node.getExtras()?.kilnLod || node.getSkin() !== skin || !node.getMesh()) continue;
     for (const prim of node.getMesh().listPrimitives()) {
       const P = prim.getAttribute('POSITION'), n = P.getCount(), get = (a, size) => { const out = new Float32Array(n * size), e = []; if (a) for (let i = 0; i < n; i++) out.set(a.getElement(i, e), i * size); return out; };
       const mat = prim.getMaterial(), f = mat ? mat.getBaseColorFactor() : [0.8, 0.8, 0.8, 1], img = imageOf(mat?.getBaseColorTexture()), uv = get(prim.getAttribute('TEXCOORD_0'), 2);

@@ -4,11 +4,20 @@ import { Box3 } from 'three';
 import { isDeepStrictEqual } from 'node:util';
 
 export function scopedVariant(base, candidate, selection, budget = base.meta.budget) {
-  const names = new Set(selection);
-  const byName = new Map(candidate.parts.map(p=>[p.name,p]));
-  if (!names.size || byName.size !== candidate.parts.length || base.parts.length !== byName.size ||
-      new Set(base.parts.map(p=>p.name)).size !== base.parts.length ||
-      [...base.parts.map(p=>p.name), ...names].some(n=>!byName.has(n))) throw Error('Part inventory mismatch');
+  const key=p=>p.id??p.name;
+  const old=new Map(base.parts.map(p=>[key(p),p])), donor=new Map(candidate.parts.map(p=>[key(p),p]));
+  const missing=base.parts.filter(p=>!donor.has(key(p))).map(p=>p.name);
+  const added=candidate.parts.filter(p=>!old.has(key(p))).map(p=>p.name);
+  const renamed=base.parts.filter(p=>donor.has(key(p))&&donor.get(key(p)).name!==p.name)
+    .map(p=>({id:key(p),from:p.name,to:donor.get(key(p)).name}));
+  const names=new Set(), unknown=[];
+  for(const id of selection){
+    const matches=base.parts.filter(p=>p.name===id||key(p)===id);
+    if(matches.length!==1)unknown.push(id);else names.add(matches[0].name);
+  }
+  if(!names.size||missing.length||added.length||unknown.length||old.size!==base.parts.length||donor.size!==candidate.parts.length)
+    throw Error('Part inventory mismatch '+JSON.stringify({missing,added,renamed,unknown}));
+  const byName=new Map(base.parts.map(p=>[p.name,donor.get(key(p))]));
   if ([base,candidate].some(b=>b.baked || b.wear || b.breakable || b.cardAtlas || b.meta.uv2 || b.meta.unwrap==='unique'))
     throw Error('Shared atlas or fracture requires a coordinated rebuild');
   if (!isDeepStrictEqual(base.relations,candidate.relations) ||
@@ -19,6 +28,7 @@ export function scopedVariant(base, candidate, selection, budget = base.meta.bud
     for(const key of ['bone','joint','rides','span']) if(!isDeepStrictEqual(p[key],next[key]))
       throw Error('Ownership or joint changed for '+p.name);
     bounds.union(next.geometry.boundingBox);
+    if(next!==p)return {...next,name:p.name,id:p.id,rig:p.rig};
     return next;
   });
   const full=parts.reduce((n,p)=>n+p.tris,0);
@@ -27,7 +37,7 @@ export function scopedVariant(base, candidate, selection, budget = base.meta.bud
     const meshes=new Map(), dropped=[];
     let tris=0;
     for(const p of parts){
-      const g=(names.has(p.name)?candidate.lods[i]:l).parts.get(p.name);
+      const g=names.has(p.name)?candidate.lods[i].parts.get(byName.get(p.name).name):l.parts.get(p.name);
       if(!g) {dropped.push(p.name);continue;}
       meshes.set(p.name,g); tris+=g.index.count/3;
     }
@@ -38,5 +48,5 @@ export function scopedVariant(base, candidate, selection, budget = base.meta.bud
   const bytes=delta.reduce((n,p)=>n+[p.geometry.index,...Object.values(p.geometry.attributes)]
     .reduce((s,a)=>s+a.array.byteLength,0),0);
   const {timeline,runCache,timings,simplified,...common}=base;
-  return {asset:{...common,parts,bounds,lods},delta,bytes,full};
+  return {renamed,asset:{...common,parts,bounds,lods},delta,bytes,full};
 }

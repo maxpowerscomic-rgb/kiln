@@ -64,6 +64,7 @@ export async function buildAsset(file, { timeline = true, options = null, breaka
   if (fs.existsSync(new URL('./parts.js', import.meta.url))) k.parts = (await import('./parts.js')).makeParts(k);
   Object.assign(k, (await import('./detail.js')).makeDetail(k));
   k.batch = (await import('./batch.js')).makeBatch(k);
+  k.fibres=(await import('./fibres.js')).makeFibres(k);
   k.vehicle = (await import('./vehicle.js')).makeVehicle(k);
   k.rocks = (await import('./rockkit.js')).makeRocks(k);
   Object.assign(k, (await import('./blend.js')).makeBlend(k));
@@ -100,8 +101,12 @@ export async function buildAsset(file, { timeline = true, options = null, breaka
   // Cut-out cards (src/cards.js) have their own texture set and material: lay them out first, so every card knows its place in the atlas.
   const cardSets = specs.filter((s) => s.shape.cardset).map((s) => s.shape.cardset), cardAtlas = cardSets.length ? (await import('./cards.js')).prepareCards(cardSets, meta) : null;
   const { cardsGeometry } = cardAtlas ? await import('./cards.js') : {};
-  const names = new Set();
+  const names = new Set(), ids=new Set();
   const parts = specs.map((s) => {
+    const id=s.id??meta.partIds?.[s.name]??s.name;
+    if(typeof id!=='string'||!id.trim()||ids.has(id)&&!names.has(s.name))throw Error('Invalid or duplicate part ID '+id+' on '+s.name);
+    ids.add(id);
+    if(s.id!==undefined||meta.partIds?.[s.name]!==undefined)s={...s,id};
     if (names.has(s.name)) throw new Error(`Two parts are both named "${s.name}"`);
     names.add(s.name);
     const voxel = s.voxel || (meta.style === 'voxel' ? meta.voxel || 0.05 : 0);
@@ -208,7 +213,7 @@ export async function buildAsset(file, { timeline = true, options = null, breaka
   // Lighter levels of detail, saved beside level 0 in the same GLB (see src/lod.js). meta.lods: [shares] | false.
   // Incremental mode (KILN_INCREMENTAL=1, or "incremental": true in kiln.config.json; `cache` overrides it) serves each part's levels and the fracture from a content-addressed cache; the default path is unchanged.
   const lodMod = await import('./lod.js');
-  built.lods = inc && !built.relations && !effects.some(e=>e.on) ? await graph.cachedLods(built, inc, lodMod) : await lodMod.makeLods(built); lap('lod');
+  built.lods = inc && !parts.some(p=>p.fibres) && !built.relations && !effects.some(e=>e.on) ? await graph.cachedLods(built, inc, lodMod) : await lodMod.makeLods(built); lap('lod');
   // A breakable item also carries its pieces and the cracks between them (see src/fracture.js). Off unless the asset asks for it.
   const { breakSettings, fracture } = await import('./fracture.js');
   const bs = breakable === false ? null : breakSettings(mod, abs);
