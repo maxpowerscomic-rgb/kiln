@@ -152,3 +152,21 @@ export function checkWeights(built, rig, weights) {
   const notes = errors.length ? [] : [`smooth skin: up to ${max} bones per vertex (mean ${(total / Math.max(1, count)).toFixed(2)}), weights sum to 1, every bone within ${SKIN.hops} joints and on the vertex's side`];
   return { errors, notes, influences: { max, mean: +(total / Math.max(1, count)).toFixed(3) } };
 }
+
+// Art-directed seams. Coordinates are rest-space metres along the chosen axis.
+export function weightRamps(built,rig,ramps){
+  for(const [name,{from,to,start,end,axis='y'}] of Object.entries(ramps)){
+    const part=built.parts.find(p=>p.name===name), d=['x','y','z'].indexOf(axis);
+    const a=rig.bones.findIndex(b=>b.name===from), b=rig.bones.findIndex(b=>b.name===to);
+    if(!part||part.span||a<0||b<0||a===b||d<0||![start,end].every(Number.isFinite)||start===end)
+      throw Error('Invalid weight ramp for '+name);
+    const position=part.geometry.attributes.position;
+    const J=new Uint16Array(position.count*4), W=new Float32Array(position.count*4);
+    for(let v=0;v<position.count;v++){
+      const u=Math.min(1,Math.max(0,(position.getComponent(v,d)-start)/(end-start)));
+      const w=u*u*(3-2*u);
+      J[v*4]=a;J[v*4+1]=b;W[v*4]=1-w;W[v*4+1]=w;
+    }
+    rig.weights.set(name,{J,W,mode:{ramp:{from,to,start,end,axis}}});
+  }
+}

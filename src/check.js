@@ -141,7 +141,7 @@ export function check(built) {
     effects: built.effects.map((e) => {
       const pt = new THREE.Vector3(...e.at), c = new THREE.Vector3(); let best = null, bd = Infinity;
       for (const p of parts) { const d = p.geometry.boundingBox.clampPoint(pt, c).distanceTo(pt) + p.geometry.boundingBox.getSize(c).length() * 1e-3; if (d < bd) { bd = d; best = p.name; } }
-      return { ...e, on: best };
+      return { ...e, on: e.on ?? best };
     }),
     ...(built.baked && { baked: { texture: built.baked.job.size, pixelsPerMetre: built.baked.pixelsPerMetre, pieces: built.baked.charts } }), detail: built.meta.detail || 'game',
     errors, warnings,

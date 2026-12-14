@@ -1,5 +1,7 @@
 # Kiln
 
+[Agent benchmark quick start and optional tools](docs/agent-bench.md)
+
 Kiln makes 3D game models from code. There is no Blender and no 3D generator: a model is a short JavaScript file, and Kiln builds it into a textured `.glb`.
 
 - You describe what you want, with pictures if you have them. An agent models it in code.

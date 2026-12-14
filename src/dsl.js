@@ -368,9 +368,10 @@ export async function loadKit() {
   const fx = (type, opts = {}) => {
     if (!FX_TYPES.includes(type)) throw new Error(`Unknown effect "${type}". Known: ${FX_TYPES.join(', ')}`);
     if (trace.on) trace.steps.push({ op: 'fx', type, line: lineOf() });
-    const unknown = Object.keys(opts).filter((k) => !['at', 'size', 'color', 'rate', 'intensity', 'random', 'count'].includes(k));
+    const unknown = Object.keys(opts).filter((k) => !['at', 'size', 'color', 'rate', 'intensity', 'random', 'count', 'seed', 'on'].includes(k));
     const { at = [0, 0, 0], size = 0.2, color = null, rate = 1, intensity, random, count } = opts;
-    return { fx: true, type, at, size, color, rate, ...(intensity !== undefined && { intensity }), ...(random !== undefined && { random }), ...(count !== undefined && { count }), _unknown: unknown };
+    if (opts.seed !== undefined && !Number.isInteger(opts.seed)) throw Error('FX seed must be an integer');
+    return { fx: true, type, ...(opts.on !== undefined && {on:opts.on}), ...(opts.seed !== undefined && {seed:opts.seed}), at, size, color, rate, ...(intensity !== undefined && { intensity }), ...(random !== undefined && { random }), ...(count !== undefined && { count }), _unknown: unknown };
   };
 
   // ---- build tracing: record each top-level modelling call with its source line ----

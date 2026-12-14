@@ -206,8 +206,9 @@ export async function simplifyBuilt(built, target) {
  * share a material. Returns [{ key, node, parts: [part] }] (empty unless the asset asks). Everything else keeps its node.
  */
 export function mergePlan(built) {
-  if (built.meta?.merge !== 'material') return [];
+  if (built.meta?.merge !== 'material' || built.relations) return [];
   const ridden = new Set(built.parts.map((p) => p.rides).filter(Boolean)), named = new Set();
+  for (const e of built.effects || []) if (e.on) named.add(e.on);
   for (const s of Object.values(built.states || {})) for (const k of ['joints', 'spin', 'glow']) for (const n of Object.keys(s[k] || {})) named.add(n);
   for (const s of Object.values(built.states || {})) for (const n of s.hide || []) named.add(n);
   const groups = new Map();

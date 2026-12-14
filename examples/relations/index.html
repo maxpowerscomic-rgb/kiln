@@ -1,0 +1,83 @@
+<!doctype html><meta charset="utf-8"><title>Canal signal · Kiln</title>
+<style>body{margin:0;background:#132e3e;color:#f9f0d9;font:16px system-ui}canvas{display:block;width:100%;height:auto}button{position:absolute;top:5%;right:5%;background:#113545;color:inherit;border:1px solid #93bbbc;border-radius:2em;padding:.55em 1.1em}</style>
+<button>Pause</button>
+<script type="module">
+import * as T from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {kiln} from '../../runtime/kiln-runtime.js';
+import {attachFx} from '../../src/fx/runtime.js';
+import {weatherSheet} from '../../runtime/kiln-weather.js';
+import {ring} from './ring.js';
+const render=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});
+render.setSize(864,720,false);
+render.shadowMap.enabled=true;render.shadowMap.type=T.PCFShadowMap;
+document.body.appendChild(render.domElement);
+const scene=new T.Scene(), camera=new T.OrthographicCamera(-2.16,2.16,1.8,-1.8,.1,50);
+camera.position.set(3.25,3.38,8);camera.lookAt(.13,1.20,0);
+scene.background=new T.Color(0x8eb6b3);
+const hemi=new T.HemisphereLight(0xfff8ed,0x9cbecb,1.75);
+const sun=new T.DirectionalLight(0xffdfae,2.5);
+sun.position.set(4,6,3);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);
+Object.assign(sun.shadow.camera,{left:-3,right:3,top:3,bottom:-3,far:14});sun.shadow.normalBias=.006;
+scene.add(hemi,sun);
+function add(g,c,x,y,z){
+ const obj=new T.Mesh(g,new T.MeshStandardMaterial({color:c,roughness:.86}));
+ obj.position.set(x,y,z);obj.receiveShadow=true;scene.add(obj);return obj;
+}
+add(new T.PlaneGeometry(100,100),0x275568,0,-.28,0).rotation.x=-Math.PI/2;
+add(new T.CylinderGeometry(.94,.96,.25,12),0x234050,0,-.17,0);
+add(new T.CylinderGeometry(.91,.91,.06,12),0xe0ba79,0,-.03,0);
+for(let i=0;i<12;i++)add(new T.CylinderGeometry(.024,.024,.025,8),0x183547,.79*Math.cos(i*Math.PI/6),.01,.79*Math.sin(i*Math.PI/6));
+const ripples=[];
+for(let i=0;i<250;i++){
+ const x=Math.sin(187*i)*5,z=Math.cos(113*i)*9-2;
+ if(Math.hypot(x,z)<1)continue;
+ ripples.push(add(new T.BoxGeometry(.08+.16*(i%5)/5,.001,.018),i%3?0x579498:0xa2c9b8,x,-.277,z));
+}
+const root=await kiln.load(new GLTFLoader(),'/out/relations/bell-tower.glb');
+scene.add(root);
+const fx=attachFx(root,{seed:7});
+const flag=kiln.part(root,'flag');
+flag.visible=false;
+const sheet=weatherSheet({width:.5,height:.56,columns:8,rows:10});
+const cloth=new T.Mesh(sheet.geometry,new T.MeshStandardMaterial({color:0x09beb8,side:T.DoubleSide,vertexColors:true}));
+cloth.position.set(.75,1.60-1.94,.03);
+cloth.castShadow=true;flag.parent.add(cloth);
+// A painted chevron follows the changing positions via the same UV chart.
+const canvas=document.createElement('canvas');canvas.width=canvas.height=128;
+const ctx=canvas.getContext('2d');
+ctx.fillStyle='#0a9396';ctx.fillRect(0,0,128,128);
+ctx.strokeStyle='#ffe59b';ctx.lineWidth=9;
+ctx.beginPath();ctx.moveTo(0,45);ctx.lineTo(64,86);ctx.lineTo(128,45);ctx.stroke();
+ctx.fillStyle='#ffe59b';ctx.beginPath();ctx.arc(64,42,12,0,Math.PI*2);ctx.fill();
+cloth.material.map=new T.CanvasTexture(canvas);cloth.material.map.colorSpace=T.SRGBColorSpace;
+cloth.material.color.set(0xffffff);
+const lamp=kiln.part(root,'lamp');
+const bulb=new T.PointLight(0xffba37,.1,.7);lamp.add(bulb);bulb.position.set(1.06,0,.18);
+const capture=location.search.includes('capture');
+const button=document.querySelector('button');
+button.hidden=capture;
+let paused=false,frame=0;
+button.onclick=()=>{paused=!paused;button.textContent=paused?'Play':'Pause'};
+function draw(){
+ const t=(frame%240)/60;
+ const {lever}=ring.sample(t);
+ kiln.move(root,'lever',lever);
+ const shock=t=>t<0?0:Math.exp(-t*5)*Math.sin(22*t);
+ const wind=.12*Math.sin(2*Math.PI*t)+.85*shock(t-1.03)-.55*shock(t-2.76);
+ sheet.update(1/60,{wind});
+ fx.setTime(t);
+ bulb.intensity=.08+.8*Math.exp(-Math.max(0,t-1.03)*7)*(t>=1.03);
+ ripples.forEach((o,i)=>o.scale.x=.8+.45*Math.sin(t*Math.PI+i));
+ render.render(scene,camera);frame++;
+}
+window.draw=draw;draw();
+if(!capture){
+ let last=performance.now();
+ function loop(now){
+   if(!paused && now-last>=1000/60-1){draw();last=now;}
+   requestAnimationFrame(loop);
+ }
+ requestAnimationFrame(loop);
+}
+</script>

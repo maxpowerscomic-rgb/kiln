@@ -35,6 +35,10 @@
  * kiln engine-check <asset|all> [--engine=three|three-node|godot]  load the built GLB and contract the way a game does and verify what the contract promises (docs/engine-check.md); exit 0 ok, 1 a check failed, 3 engine not installed
  * kiln kit list | check <id>             a kit's rules (kits/<id>.kit.json): every member built and checked for grid, measurements, origin, names, palette, connectors
  * kiln exemplars build | find --family=<f> --style=<s> --project=<p> [--n=2] | list  the exemplar index (exemplars/index.json, generated) and compact source-free examples of accepted assets, never across a project boundary the owner has not opened (docs/exemplars.md)
+ * kiln draft brief.json --out=fresh-directory   compile editable asset or scene recipes and GLBs
+ * kiln pack input.glb --out=output.glb [--share] [--web]  Meshopt GLB or Brotli transport (.glb.br)
+ * kiln pose-audit <rig.glb> <clip> [--settings=file.json]  sampled joint jumps, contacts, slack and edge stretch
+ * kiln variant <asset> <donor> --parts=a,b [--options=file.json] [--budget=N] [--out=new.glb]  preview or write a scoped edit
  * kiln scene list | resolve <id> | build <id> [--glb] [--quick] [--out=<folder>]  assemble scenes/<id>.scene.json by connectors: instances with transforms, one merged GLB, a quick picture
  */
 import fs from 'node:fs';
@@ -259,7 +263,47 @@ try {
     if (n === limit) console.log(`Note: this is your last build or look (${limit} of ${limit}).`);
     else console.log(`(build or look ${n} of ${limit})`);
   }
-  if (cmd === 'build') {
+  if (cmd === 'draft') {
+    if (typeof flags.out !== 'string') throw Error('draft requires --out=fresh-directory');
+    const {draft} = await import('../src/semantic.js');
+    console.log(JSON.stringify(await draft(JSON.parse(fs.readFileSync(args[0],'utf8')),flags.out),null,2));
+  } else if (cmd === 'pack') {
+    const {packGLB,shareMeshes,transport} = await import('../src/pack.js');
+    if (typeof flags.out !== 'string' || !flags.out.endsWith(flags.web?'.glb.br':'.glb')) throw Error('Use --out=file.glb or --web --out=file.glb.br');
+    const raw=fs.readFileSync(args[0]);
+    if (raw.toString('ascii',0,4)!=='glTF') throw Error('Expected a GLB');
+    const {bytes,shared,maxLocalError}=flags.share ? await shareMeshes(raw) : {bytes:raw,shared:0,maxLocalError:0};
+    const original=flags.web ? transport(raw) : raw;
+    const candidate=flags.web ? transport(bytes) : await packGLB(bytes);
+    const output=candidate.length<original.length ? candidate : original;
+    fs.writeFileSync(flags.out,output,{flag:'wx'});
+    console.log(JSON.stringify({source:raw.length,bytes:output.length,shared:output===original?0:shared,maxLocalError:output===original?0:maxLocalError,decoder:flags.web?'br':output===original?'none':'EXT_meshopt_compression'}));
+  } else if (cmd === 'pose-audit') {
+    const {loadRig} = await import('../src/rigsample.js');
+    const {auditPose} = await import('../src/pose-audit.js');
+    const settings = flags.settings ? JSON.parse(fs.readFileSync(flags.settings, 'utf8')) : {};
+    console.log(JSON.stringify(auditPose(await loadRig(args[0]), args[1], settings), null, 2));
+  } else if (cmd === 'variant') {
+    const {buildAsset} = await import('../src/build.js');
+    const {scopedVariant} = await import('../src/scoped.js');
+    if (!args[1] || typeof flags.parts !== 'string') throw Error('variant needs base, donor and --parts=a,b');
+    const options = flags.options ? JSON.parse(fs.readFileSync(flags.options,'utf8')) : null;
+    const base = await buildAsset(assetFile(args[0]), {timeline:false});
+    const donor = await buildAsset(assetFile(args[1]), {timeline:false, options});
+    const {asset, delta, bytes, full} = scopedVariant(base,donor,flags.parts.split(','),flags.budget===undefined ? undefined : Number(flags.budget));
+    const report = (await import('../src/check.js')).check(asset);
+    if (report.errors.length) throw Error(report.errors.join('\n'));
+    if (flags.out) {
+      if (typeof flags.out !== 'string' || !flags.out.endsWith('.glb')) throw Error('Use --out=new.glb');
+      const dir = fs.mkdtempSync(path.join(path.dirname(path.resolve(flags.out)),'.variant-'));
+      try {
+        const glb = path.join(dir,'result.glb');
+        await (await import('../src/export.js')).exportGLB(asset,glb);
+        fs.copyFileSync(glb,flags.out,fs.constants.COPYFILE_EXCL);
+      } finally { fs.rmSync(dir,{recursive:true,force:true}); }
+    }
+    console.log(JSON.stringify({parts:delta.map(p=>p.name),bytes,full,lods:asset.lods.map(l=>l.tris),warnings:report.warnings,output:flags.out||null}));
+  } else if (cmd === 'build') {
     const files = args[0] === 'all' || !args.length ? allAssets() : args.map(assetFile);
     let failed = false;
     if (flags.graph) {      // --graph: the dependency graph (what each node's key hashes, and what it depends on); builds in memory, writes nothing
@@ -453,7 +497,14 @@ try {
     fs.mkdirSync(to, { recursive: true });
     for (const f of fs.readdirSync(OUT)) if (f.startsWith(name + '.state-') && f.endsWith('.glb')) fs.copyFileSync(path.join(OUT, f), path.join(to, f));
     for (const [src, dst] of [[path.join(OUT, name + '.glb'), name + '.glb'], [path.join(OUT, name + '.contract.json'), name + '.contract.json'], [f, name + '.kiln.js'], [path.join(ROOT, 'runtime', 'kiln-runtime.js'), 'kiln-runtime.js']]) fs.copyFileSync(src, path.join(to, dst));
-    let breaks = false; try { breaks = !!JSON.parse(fs.readFileSync(path.join(OUT, name + '.contract.json'), 'utf8')).breakable; } catch { /* no contract */ }
+    const contract = JSON.parse(fs.readFileSync(path.join(OUT, name + '.contract.json'), 'utf8'));
+    const breaks = !!contract.breakable;
+    if (contract.relations) {
+      for (const file of ['kiln-relations.js', 'kiln-panels.js', 'kiln-weather.js', 'kiln-events.js', 'kiln-space.js', 'kiln-motion.js', 'kiln-finish.js']) {
+        fs.copyFileSync(path.join(ROOT, 'runtime', file), path.join(to, file));
+      }
+    }
+    if (contract.effects?.length) fs.copyFileSync(path.join(ROOT,'src','fx','runtime.js'),path.join(to,'kiln-fx.js'));
     if (breaks) fs.copyFileSync(path.join(ROOT, 'runtime', 'kiln-break.js'), path.join(to, 'kiln-break.js'));
     console.log(`Copied ${name}.glb, ${name}.contract.json, ${name}.kiln.js${breaks ? ', kiln-runtime.js and kiln-break.js' : ' and kiln-runtime.js'} to ${to}`);
   } else if (cmd === 'ask') {

@@ -193,7 +193,11 @@ export function bakeClip(clip, restOf) {
 /** Every clip of a rig, baked, with the bones' rest translations taken from the rig. */
 export function bakeClips(clips, rig) {
   const at = new Map(rig.bones.map((b) => [b.name, b])), restOf = (name) => { const b = at.get(name), p = b.parent ? at.get(b.parent).at : [0, 0, 0]; return b.at.map((v, i) => v - p[i]); };
-  return clips.map((c) => bakeClip(c, restOf));
+  return clips.map(c => {
+    const baked = bakeClip(c, restOf);
+    for (const correction of rig.bendPlanes?.[c.name] || []) bendPlane(baked,rig,correction);
+    return baked;
+  });
 }
 
 /** The additive fields a clip carries into the model and the contract, only those it has. */
@@ -206,3 +210,22 @@ export const clipContract = (clips) => clips.map((c) => ({
   ...(c.phases.length && { phases: c.phases }),
   ...extrasOf(c),
 }));
+
+// Constant local roll around the segment. Inverse child rotation keeps the
+// descendant transforms invariant, including between sampled keys under SLERP.
+export function bendPlane(clip,rig,{parent,child,degrees}){
+  const upper=rig.bones.find(b=>b.name===parent), lower=rig.bones.find(b=>b.name===child);
+  const track=name=>clip.tracks.find(t=>t.bone===name&&t.path==='rotation');
+  const a=track(parent), b=track(child);
+  if(!upper || lower?.parent!==parent || !Number.isFinite(degrees) || !a || !b ||
+    clip.tracks.some(t=>t.bone===child&&t.path==='translation')) throw Error('Invalid bend plane for '+clip.name);
+  const axis=new THREE.Vector3(...lower.at).sub(new THREE.Vector3(...upper.at));
+  if(axis.lengthSq()<1e-12)throw Error('Zero length bend axis');
+  const roll=new THREE.Quaternion().setFromAxisAngle(axis.normalize(),degrees*Math.PI/180);
+  const inverse=roll.clone().invert();
+  for(const [t,first] of [[a,true],[b,false]])for(let i=0;i<t.values.length;i+=4){
+    const q=new THREE.Quaternion().fromArray(t.values,i);
+    (first?q.multiply(roll):q.premultiply(inverse)).normalize().toArray(t.values,i);
+  }
+  return clip;
+}

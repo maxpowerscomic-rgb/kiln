@@ -25,7 +25,7 @@ export const KILN_VERSION = (() => { try { return JSON.parse(fs.readFileSync(pat
 /** Version 1's top-level keys, in their order (breakable and rig only when they apply). */
 export const V1_KEYS = ['kiln', 'name', 'placeholder', 'style', 'conventions', 'size', 'bounds', 'triangles', 'files', 'parts', 'groups', 'joints', 'anchors', 'options', 'breakable', 'states', 'effects', 'usage', 'rig'];
 /** Version 2's new top-level keys, after all of version 1's (lods, surfaces and decals only when they apply). */
-export const V2_KEYS = ['contractVersion', 'asset', 'lods', 'materials', 'collision', 'ground', 'surfaces', 'decals', 'merged', 'simplified', 'textures', 'provenance', 'licence'];
+export const V2_KEYS = ['contractVersion', 'asset', 'lods', 'materials', 'collision', 'ground', 'surfaces', 'decals', 'merged', 'simplified', 'textures', 'provenance', 'licence', 'relations'];
 /** Fields version 2 adds inside version 1 entries (additive: the entry keeps every field it had). */
 export const V2_NESTED = { effects: ['size', 'color', 'rate', 'intensity', 'random', 'count'], states: ['transitions'], anchors: ['attach'], breakable: ['nodes', 'pieceList'] };
 export const LICENCE_OUTPUT = 'none set for this asset (Kiln\'s own Apache-2.0 licence does not decide it; see LICENSE)';
@@ -220,6 +220,7 @@ function contractV2(built, report, ctx) {
   const lods = built.lods || [], baked = built.baked, layers = baked?.job?.layers?.length || 0;
   return {
     contractVersion: CONTRACT_VERSION,
+    ...(built.relations && { relations: built.relations }),
     asset: { id: built.meta.name, ...(file && fs.existsSync(file) ? safe(() => savedVersion(built.meta.name, file)) || { version: null } : { version: null }), ...src, kilnVersion: KILN_VERSION, kilnCommit: kilnCommit() },
     ...(lods.length && { lods: { levels: lods.map((L) => ({ level: L.level, triangles: L.tris, share: L.share, scene: 'kiln_lod' + L.level, dropped: L.dropped || [] })),
       note: 'level 0 is the default scene; level N is the scene kiln_lod<N> with nodes named <part>__lod<N>. The build records no switch distances: share is each level\'s triangle cost against level 0, so pick distances or screen sizes per game (THREE.LOD)' } }),

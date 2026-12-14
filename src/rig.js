@@ -40,7 +40,7 @@ import fs from 'node:fs';
 import * as THREE from 'three';
 import { jointOf } from './export.js';
 import { clipContract } from './clips.js';
-import { smoothWeights, checkWeights, SKIN } from './skin.js';
+import { smoothWeights, checkWeights, SKIN, weightRamps } from './skin.js';
 
 /** The humanoid bone set, parents first. Suffix _l / _r is the character's own left / right. */
 export const HUMANOID = [
@@ -208,8 +208,11 @@ export function makeRig(built, spec = {}) {
   const result = { bones: out, partBone: Object.fromEntries(partOwner), anchors, rootMotion, defaultBone, errors, warnings, ...(spec.body && { body: spec.body }) };
   // smooth skinning (src/skin.js), opt-in: weights per vertex, checked against the rules; rigid rigs carry nothing new
   if (spec.skinning !== undefined && !['rigid', 'smooth'].includes(spec.skinning)) warnings.push(`rig: skinning is 'rigid' or 'smooth', not "${spec.skinning}"`);
+  if (spec.bendPlanes) result.bendPlanes = spec.bendPlanes;
+  if (spec.weightRamps && spec.skinning !== 'smooth') throw Error('weightRamps require smooth skinning');
   if (spec.skinning === 'smooth') {
     result.skinning = 'smooth'; result.weights = smoothWeights(built, result, spec);
+    if (spec.weightRamps) weightRamps(built, result, spec.weightRamps);
     const cw = checkWeights(built, result, result.weights); errors.push(...cw.errors); result.skinNotes = cw.notes; result.influences = cw.influences;
   }
   return result;

@@ -104,20 +104,57 @@ export async function makeLods(built) {
   if (!shares.length || !built.parts.length) return [];
   await MeshoptSimplifier.ready;
   const size = built.bounds.getSize(new THREE.Vector3()), big = Math.max(size.x, size.y, size.z) || 1;
+  // A catalogue sheet is not a single object. Measure each declared module locally.
+  const groups = new Map();
+  for (const p of built.parts) {
+    const group = built.relations?.[p.name]?.group;
+    if (!group) continue;
+    if (!groups.has(group)) groups.set(group, { box: new THREE.Box3(), members: [] });
+    const entry = groups.get(group);
+    entry.box.union(p.geometry.boundingBox);
+    entry.members.push(p);
+  }
+  for (const entry of groups.values()) entry.scale = Math.max(...entry.box.getSize(new THREE.Vector3()).toArray());
   const carried = new Set(built.parts.map((p) => p.rides).filter(Boolean));
+  for (const e of built.effects || []) if (e.on) carried.add(e.on);
   const full = built.parts.reduce((s, p) => s + p.tris, 0);
   return shares.map((share, i) => {
     const level = i + 1, parts = new Map(), dropped = [];
     let tris = 0;
     for (const p of built.parts) {
-      const s = p.geometry.boundingBox.getSize(new THREE.Vector3()), keepWhole = !!p.joint || carried.has(p.name);
-      if (!keepWhole && Math.max(s.x, s.y, s.z) < big * DROP[level]) { dropped.push(p.name); continue; }
+      const rule = built.relations?.[p.name] || {};
+      const scale = rule.group ? groups.get(rule.group).scale : big;
+      const mode = rule.detail?.[i] || 'auto';
+      const s = p.geometry.boundingBox.getSize(new THREE.Vector3()), keepWhole = !!p.joint || carried.has(p.name) || rule.essential;
+      if (mode === 'omit' && !keepWhole) { dropped.push(p.name); continue; }
+      if (mode !== 'auto') {
+        const g = mode === 'front' ? frontCap(p.geometry) : p.geometry;
+        parts.set(p.name, g); tris += g.index.count / 3;
+        continue;
+      }
+      if (!keepWhole && Math.max(s.x, s.y, s.z) < scale * DROP[level]) { dropped.push(p.name); continue; }
       // A part with a joint (wheels, lids) gets a tighter error cap, so it keeps its outline while it moves.
       const thin = p.shape?.copies && !p.joint ? thinCopies(p.geometry, p.shape.copies, share) : undefined;
-      const g = thin || simplifyPart(p.geometry, share, big * ERROR[level] * (p.joint ? 0.2 : 1), keepWhole, level >= PERMISSIVE_FROM);
+      const g = thin || simplifyPart(p.geometry, share, scale * ERROR[level] * (p.joint ? 0.2 : 1), keepWhole, level >= PERMISSIVE_FROM) || (keepWhole ? p.geometry : null);
       if (!g) { dropped.push(p.name); continue; }
       parts.set(p.name, g); tris += g.index.count / 3;
     }
+    for (const { members } of groups.values()) {
+      if (members.some(p => parts.has(p.name))) continue;
+      const p = members.reduce((a,b) => a.tris >= b.tris ? a : b);
+      dropped.splice(dropped.indexOf(p.name), 1);
+      parts.set(p.name,p.geometry); tris += p.tris;
+    }
     return { level, share, tris, full, parts, dropped };
   });
+}
+
+// Explicitly opt in for flat +Z facades. If no planar cap exists retain the solid.
+function frontCap(g) {
+  const ids = g.index.array, z = g.boundingBox.max.z, out = [];
+  for (let i = 0; i < ids.length; i += 3) {
+    const face = ids.subarray(i,i+3);
+    if (face.every(v => Math.abs(g.attributes.position.getZ(v)-z) < 1e-6)) out.push(...face);
+  }
+  return out.length ? compact(g,out) : g;
 }

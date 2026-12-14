@@ -100,7 +100,7 @@ export async function exportGLB(built, outFile, { rig = null, clips = [] } = {})
     return m;
   };
   const root = doc.createNode(built.meta.name);
-  root.setExtras({ ...(built.meta.style === 'toon' && { kilnStyle: 'toon' }), ...(Object.keys(built.states || {}).length && { kilnStates: built.states }) });
+  root.setExtras({ ...(built.relations && { kilnRelations: built.relations }), ...(built.meta.style === 'toon' && { kilnStyle: 'toon' }), ...(Object.keys(built.states || {}).length && { kilnStates: built.states }) });
   const acc = (arr, type) => doc.createAccessor().setArray(arr).setType(type).setBuffer(buf);
   // A part that rides on another is a child of that part's node, so moving the parent moves the whole group in any engine.
   const byName = new Map(built.parts.map((p) => [p.name, p])), nodes = new Map();
@@ -119,7 +119,8 @@ export async function exportGLB(built, outFile, { rig = null, clips = [] } = {})
   };
   // Extra maps (docs/textures.md: meta.wear, meta.normals, part detailNormal), off unless asked: tx(m, p, geo) gives the material with them.
   const txm = built.wear || built.meta.normals || built.parts.some((p) => p.detailNormal) ? (await import('./texmaps.js')).textureMaps(doc, built) : null, tx = (m, p, geo) => (txm ? txm(m, p, geo) : m);
-  if (rig) addSkinned(doc, buf, built, rig, root, acc, (p) => (p.card ? cardMaterial() : p.surf ? bakedMaterial(p.surf) : tx(material(p.finish, p), p, p.geometry)), clips);
+  let bones;
+  if (rig) bones = addSkinned(doc, buf, built, rig, root, acc, (p) => (p.card ? cardMaterial() : p.surf ? bakedMaterial(p.surf) : tx(material(p.finish, p), p, p.geometry)), clips);
   else {
   // meta.merge: 'material' (src/quality.js): plain static parts that share a material become one primitive each, with a
   // _PART vertex attribute and extras.kilnMerged { attribute, parts, ranges }; every other part keeps its own node.
@@ -145,10 +146,15 @@ export async function exportGLB(built, outFile, { rig = null, clips = [] } = {})
     root.addChild(doc.createNode('anchor_' + a.name).setTranslation(a.at).setRotation([sx * cy * cz + cx * sy * sz, cx * sy * cz - sx * cy * sz, cx * cy * sz + sx * sy * cz, cx * cy * cz - sx * sy * sz]).setExtras({ kilnAnchor: a.name }));
   }
   }
-  built.effects.forEach((e, i) => {
-    const { at, ...settings } = e;
-    root.addChild(doc.createNode(`fx_${e.type}_${i}`).setTranslation(at).setExtras({ kilnFx: settings }));
+  const addEffects = (parent, owners, suffix='', level=0) => built.effects.forEach((e,i)=>{
+    const {at,...settings}=e;
+    const bone=rig && e.on && rig.partBone[e.on];
+    const owner=bone ? bones.get(bone) : e.on && owners.get(e.on);
+    const pivot=bone ? rig.bones.find(b=>b.name===bone).at : owner ? originOf(byName.get(e.on)) : [0,0,0];
+    (owner || parent).addChild(doc.createNode(`fx_${e.type}_${i}${suffix}`)
+      .setTranslation(at.map((v,k)=>v-pivot[k])).setExtras({kilnFx:settings,...(level && {kilnLod:level})}));
   });
+  addEffects(root,nodes);
   const scene = doc.createScene(built.meta.name).addChild(root);
   if (built.lods?.length && !rig) {
     // Lighter levels (src/lod.js): scene "kiln_lod<N>", a full copy of the hierarchy with every name suffixed "__lod<N>".
@@ -167,7 +173,7 @@ export async function exportGLB(built, outFile, { rig = null, clips = [] } = {})
       }
       for (const p of kept) { const up = parentOf(p); (up && lnodes.has(up.name) ? lnodes.get(up.name) : lroot).addChild(lnodes.get(p.name)); }
       for (const a of built.anchors || []) lroot.addChild(doc.createNode('anchor_' + a.name + sfx).setTranslation(a.at).setRotation(quat(a)).setExtras({ kilnAnchor: a.name, kilnLod: L.level }));
-      built.effects.forEach((e, i) => { const { at, ...settings } = e; lroot.addChild(doc.createNode(`fx_${e.type}_${i}${sfx}`).setTranslation(at).setExtras({ kilnFx: settings, kilnLod: L.level })); });
+      addEffects(lroot,lnodes,sfx,L.level);
       doc.createScene('kiln_lod' + L.level).addChild(lroot);
     }
     root.setExtras({ ...root.getExtras(), kilnLods: built.lods.map((L) => ({ level: L.level, share: L.share, tris: L.tris, scene: 'kiln_lod' + L.level, ...(L.dropped.length && { dropped: L.dropped }) })) });
@@ -235,6 +241,7 @@ function addSkinned(doc, buf, built, rig, root, acc, materialOf, clips = []) {
       anim.addSampler(s).addChannel(doc.createAnimationChannel().setTargetNode(bones.get(t.bone)).setTargetPath(t.path).setSampler(s));
     }
   }
+  return bones;
 }
 
 /** The build replay: every work-in-progress shape as a clay mesh (node "s<id>") plus timeline.json. */

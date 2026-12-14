@@ -62,8 +62,8 @@ function flame({ size, color, rate, intensity = 1, height = 1.6 }) {
 }
 
 // Points that rise, drift and fade on a loop; position is a pure function of time.
-function particles({ count, size, spread, rise, life, pointSize, color, blending = THREE.AdditiveBlending, soft = 0, grow = 0, rate = 1, twinkle = 0 }) {
-  const seed = new Float32Array(count * 4); for (let i = 0; i < seed.length; i++) seed[i] = Math.random();
+function particles({ rng = Math.random, count, size, spread, rise, life, pointSize, color, blending = THREE.AdditiveBlending, soft = 0, grow = 0, rate = 1, twinkle = 0 }) {
+  const seed = new Float32Array(count * 4); for (let i = 0; i < seed.length; i++) seed[i] = rng();
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(count * 3), 3));
   geo.setAttribute('aSeed', new THREE.BufferAttribute(seed, 4));
@@ -111,21 +111,24 @@ function halo({ size, color, rate }) {
 
 const BUILD = {
   fire: (o) => [flame(o), flame({ ...o, size: o.size * 0.62, rate: o.rate * 1.35, intensity: 0.8 }), halo({ ...o, size: o.size * 0.9 }),
-    particles({ count: o.count || 22, size: o.size, spread: 0.25, rise: 2.4, life: 1.6, pointSize: 0.06, color: o.color || '#ffb347', rate: o.rate })],
+    particles({ rng: o.rng, count: o.count || 22, size: o.size, spread: 0.25, rise: 2.4, life: 1.6, pointSize: 0.06, color: o.color || '#ffb347', rate: o.rate })],
   smolder: (o) => [flame({ ...o, height: 0.7, intensity: 0.55, rate: o.rate * 0.6 }), halo({ ...o, size: o.size * 0.8, color: o.color || '#ff6a1f', rate: o.rate * 0.7 }),
-    particles({ count: o.count || 9, size: o.size, spread: 0.35, rise: 1.8, life: 2.6, pointSize: 0.045, color: o.color || '#ff9a3c', rate: o.rate }),
-    particles({ count: 7, size: o.size, spread: 0.2, rise: 2.6, life: 4.5, pointSize: 0.55, color: '#5a5550', blending: THREE.NormalBlending, soft: 1, grow: 1.6, rate: o.rate })],
-  sparkle: (o) => [particles({ count: o.count || 16, size: o.size, spread: 1, rise: 0, life: 1, pointSize: 0.09, color: o.color || '#fff6c8', twinkle: 1, rate: o.rate })],
+    particles({ rng: o.rng, count: o.count || 9, size: o.size, spread: 0.35, rise: 1.8, life: 2.6, pointSize: 0.045, color: o.color || '#ff9a3c', rate: o.rate }),
+    particles({ rng: o.rng, count: 7, size: o.size, spread: 0.2, rise: 2.6, life: 4.5, pointSize: 0.55, color: '#5a5550', blending: THREE.NormalBlending, soft: 1, grow: 1.6, rate: o.rate })],
+  sparkle: (o) => [particles({ rng: o.rng, count: o.count || 16, size: o.size, spread: 1, rise: 0, life: 1, pointSize: 0.09, color: o.color || '#fff6c8', twinkle: 1, rate: o.rate })],
   glow: (o) => [halo(o)],
-  smoke: (o) => [particles({ count: o.count || 12, size: o.size, spread: 0.25, rise: 3.0, life: 4.0, pointSize: 0.6, color: o.color || '#6a6660', blending: THREE.NormalBlending, soft: 1, grow: 1.8, rate: o.rate })],
+  smoke: (o) => [particles({ rng: o.rng, count: o.count || 12, size: o.size, spread: 0.25, rise: 3.0, life: 4.0, pointSize: 0.6, color: o.color || '#6a6660', blending: THREE.NormalBlending, soft: 1, grow: 1.8, rate: o.rate })],
 };
 
 /** Find every effect anchor under `root` and start its effect. */
-export function attachFx(root) {
+export function attachFx(root, { seed } = {}) {
   const layers = [];
   root.traverse((o) => {
     const s = o.userData && o.userData.kilnFx; if (!s || !BUILD[s.type]) return;
-    const made = BUILD[s.type]({ size: 0.2, rate: 1, ...s }), k = s.intensity ?? 1, rnd = s.random ?? 1;
+    let state = s.seed ?? seed;
+    if (state !== undefined) for (const c of (s.on ?? o.name.replace(/__lod\d+$/, '')) + '/' + s.type) state = Math.imul(state ^ c.charCodeAt(0), 16777619);
+    const rng = state === undefined ? Math.random : () => ((state = (Math.imul(state,1664525)+1013904223) >>> 0) / 4294967296);
+    const made = BUILD[s.type]({ size: 0.2, rate: 1, ...s, rng }), k = s.intensity ?? 1, rnd = s.random ?? 1;
     for (const l of made) {
       const u = l.material.uniforms;
       // intensity: brighter / denser. random: how far particles wander and how unevenly they move.

@@ -79,6 +79,7 @@ export const kiln = {
     root.userData.kiln.lods = (gltf.scenes || []).filter((s) => /^kiln_lod\d+$/.test(s.name)).sort((a, b) => +a.name.slice(8) - +b.name.slice(8));
     root.traverse((o) => {
       const k = root.userData.kiln;
+      if (o.userData?.kilnRelations) k.relations = o.userData.kilnRelations;
       if (o.userData?.kilnStates) k.states = o.userData.kilnStates;
       // In a skinned model (<name>.rig.glb) joints sit on bones; a joint answers to its bone's name and to the part it came from.
       if (o.userData?.kilnJoint) { const j = { node: o, ...o.userData.kilnJoint, t: 0 }; k.joints[o.name] = j; if (o.userData.kilnJoint.part) k.joints[o.userData.kilnJoint.part] ??= j; }

@@ -185,6 +185,18 @@ export async function buildAsset(file, { timeline = true, options = null, breaka
   const tlCold = restored ? restored.timeline : timeline ? makeTimeline(abs) : null;          // the replay data (a cached run carries its own)
   if (runLook && !restored) { const core = { parts, baked, effects, anchors, cardAtlas, bounds, timeline: tlCold }; if (runLook.state === 'miss') graph.runStore(inc, runLook, core); else if (runLook.state === 'verify') graph.runVerify(inc, runLook, core); }
   const built = { runCache: runLook ? { state: runLook.state, reason: runLook.reason || null } : null, meta, parts, baked, effects, anchors, cardAtlas, options: { defs: optionDefs, values: optionValues }, states: normStates(mod.states), bounds, file: abs, timeline: tlCold, ...(lockReport && { locked: lockReport }) };
+  for (const e of effects) if (e.on !== undefined && (!e.on || !parts.some(p=>p.name===e.on))) throw Error('Unknown FX parent '+e.on);
+  if (mod.relations) {
+    const rules = typeof mod.relations === 'function' ? mod.relations(parts.map(p => p.name), optionValues) : mod.relations;
+    built.relations = (await import('../runtime/kiln-relations.js')).resolveRelations(parts, rules);
+    const { MATERIALS } = await import('./fracture.js');
+    for (const [name, rule] of Object.entries(built.relations)) {
+      if (Object.hasOwn(MATERIALS,rule.material)) {
+        const {puff,bounce,sparks,dust} = MATERIALS[rule.material];
+        built.relations[name] = {...rule, response:{puff,bounce,sparks,dust,...rule.response}};
+      }
+    }
+  }
   if (draft) { built.specs = lockedSpecs; return built; }
   // meta.simplify: N triangles (src/quality.js): level 0 brought down to about N with meshoptimizer; off unless asked.
   if (meta.simplify > 0) await (await import('./quality.js')).simplifyBuilt(built, meta.simplify);
@@ -193,7 +205,7 @@ export async function buildAsset(file, { timeline = true, options = null, breaka
   // Lighter levels of detail, saved beside level 0 in the same GLB (see src/lod.js). meta.lods: [shares] | false.
   // Incremental mode (KILN_INCREMENTAL=1, or "incremental": true in kiln.config.json; `cache` overrides it) serves each part's levels and the fracture from a content-addressed cache; the default path is unchanged.
   const lodMod = await import('./lod.js');
-  built.lods = inc ? await graph.cachedLods(built, inc, lodMod) : await lodMod.makeLods(built); lap('lod');
+  built.lods = inc && !built.relations && !effects.some(e=>e.on) ? await graph.cachedLods(built, inc, lodMod) : await lodMod.makeLods(built); lap('lod');
   // A breakable item also carries its pieces and the cracks between them (see src/fracture.js). Off unless the asset asks for it.
   const { breakSettings, fracture } = await import('./fracture.js');
   const bs = breakable === false ? null : breakSettings(mod, abs);
