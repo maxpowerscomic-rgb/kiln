@@ -64,7 +64,7 @@ function contractV1(built, report, ctx) {
   const b = built.bounds, name = built.meta.name;
   const parts = built.parts.map((p) => {
     const bb = p.geometry.boundingBox, j = jointOf(p);
-    return { name: p.name, swatch: p.swatch, finish: p.finish.key, triangles: p.tris, min: bb.min.toArray().map(r), max: bb.max.toArray().map(r), ...(p.rides && { rides: p.rides }), ...(j && { joint: { ...j, clip: `${j.type === 'hinge' ? 'open' : j.type}:${p.name}` } }) };
+    return { name: p.name, ...(p.id && {id:p.id}), swatch: p.swatch, finish: p.finish.key, triangles: p.tris, min: bb.min.toArray().map(r), max: bb.max.toArray().map(r), ...(p.rides && { rides: p.rides }), ...(j && { joint: { ...j, clip: `${j.type === 'hinge' ? 'open' : j.type}:${p.name}` } }) };
   });
   const joints = parts.filter((p) => p.joint).map((p) => ({ part: p.name, ...p.joint }));
   // groups: a part and everything riding on it (directly or through another rider)

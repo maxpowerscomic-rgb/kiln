@@ -24,6 +24,7 @@ const suites={
   placement:['batch','dsl-repeat-deform'],
   motion:['orbit-study','softrender'],
   surfaces:['surfaces'],
+  character:['character-edit'],
   verify:['verify'],
 };
 export function chooseTests(root,scope){
@@ -112,6 +113,7 @@ export function affected(root,paths){
   const scopes=new Set();
   for(const f of paths){
     if(/^assets\/[^/]+\.kiln\.js$/.test(f)){
+      if(f==='assets/court.kiln.js') scopes.add('character');
       if(f==='assets/luna.kiln.js') scopes.add('profile');
       if(f==='assets/orbit08.kiln.js') scopes.add('motion');
       continue;

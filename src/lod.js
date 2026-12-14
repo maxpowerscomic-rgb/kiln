@@ -19,6 +19,7 @@
  * The level-0 root lists them in extras.kilnLods = [{ level, share, tris, scene }].
  */
 import { MeshoptSimplifier } from 'meshoptimizer';
+import {fibreLevel} from './fibres.js';
 import * as THREE from 'three';
 
 const DEFAULT = [0.4, 0.12];
@@ -131,6 +132,10 @@ export async function makeLods(built) {
         const g = mode === 'front' ? frontCap(p.geometry) : p.geometry;
         parts.set(p.name, g); tris += g.index.count / 3;
         continue;
+      }
+      if(p.fibres && !p.surf && !p.voxel){
+        const g=fibreLevel(p,level);
+        if(g.index.count/3<p.tris){parts.set(p.name,g); tris+=g.index.count/3;continue;}
       }
       if (!keepWhole && Math.max(s.x, s.y, s.z) < scale * DROP[level]) { dropped.push(p.name); continue; }
       // A part with a joint (wheels, lids) gets a tighter error cap, so it keeps its outline while it moves.

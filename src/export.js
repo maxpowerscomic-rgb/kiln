@@ -40,7 +40,8 @@ function addGeometry(doc, buf, g, mat, withUV = true) {
     .setMaterial(mat);
   if (withUV && a.uv) prim.setAttribute('TEXCOORD_0', acc(new Float32Array(a.uv.array), 'VEC2'));
   if (withUV && a.uv1) prim.setAttribute('TEXCOORD_1', acc(new Float32Array(a.uv1.array), 'VEC2'));   // meta.uv2 (src/uv2.js): the unique second UV set
-  if (a.color) prim.setAttribute('COLOR_0', acc(new Float32Array(a.color.array), 'VEC3'));              // cut-out cards: shading toward the inside of a crown, the base of grass
+  if(a.color?.itemSize===4)prim.setMaterial(mat.clone().setAlphaMode('BLEND').setDoubleSided(true));
+  if (a.color) prim.setAttribute('COLOR_0', acc(new Float32Array(a.color.array), a.color.itemSize===4?'VEC4':'VEC3'));              // cut-out cards: shading toward the inside of a crown, the base of grass
   if (a.cap) prim.setAttribute('_CAP', acc(new Uint8Array(a.cap.array), 'SCALAR'));          // pieces of a breakable item: 1 on a freshly broken face
   return prim;
 }
@@ -52,7 +53,8 @@ function addGeometry(doc, buf, g, mat, withUV = true) {
  * opts.clips (with rig; from src/clips.js bakeClips): keyframe clips, one glTF animation each, LINEAR samplers aimed at
  * the bone nodes' rotation / translation. extras.kilnClip on each animation says { loop, duration, fps }.
  */
-export async function exportGLB(built, outFile, { rig = null, clips = [] } = {}) {
+import {transfer} from './transfer.js';
+export async function exportGLB(built, outFile, { rig = null, clips = [], animatedLevels = false } = {}) {
   const doc = new Document();
   const buf = doc.createBuffer();
   const atlas = doc.createTexture('kiln_palette').setImage(atlasBytes()).setMimeType('image/png');
@@ -120,7 +122,7 @@ export async function exportGLB(built, outFile, { rig = null, clips = [] } = {})
   // Extra maps (docs/textures.md: meta.wear, meta.normals, part detailNormal), off unless asked: tx(m, p, geo) gives the material with them.
   const txm = built.wear || built.meta.normals || built.parts.some((p) => p.detailNormal) ? (await import('./texmaps.js')).textureMaps(doc, built) : null, tx = (m, p, geo) => (txm ? txm(m, p, geo) : m);
   let bones;
-  if (rig) bones = addSkinned(doc, buf, built, rig, root, acc, (p) => (p.card ? cardMaterial() : p.surf ? bakedMaterial(p.surf) : tx(material(p.finish, p), p, p.geometry)), clips);
+  if (rig) bones = addSkinned(doc, buf, built, rig, root, acc, (p) => (p.card ? cardMaterial() : p.surf ? bakedMaterial(p.surf) : tx(material(p.finish, p), p, p.geometry)), clips, animatedLevels);
   else {
   // meta.merge: 'material' (src/quality.js): plain static parts that share a material become one primitive each, with a
   // _PART vertex attribute and extras.kilnMerged { attribute, parts, ranges }; every other part keeps its own node.
@@ -136,7 +138,7 @@ export async function exportGLB(built, outFile, { rig = null, clips = [] } = {})
     // A movable part's node sits at its pivot, so a game turns or slides the node itself.
     const geo = o.some((v) => v) ? p.geometry.clone().translate(-o[0], -o[1], -o[2]) : p.geometry;
     const mesh = doc.createMesh(p.name).addPrimitive(addGeometry(doc, buf, geo, p.card ? cardMaterial() : p.surf ? bakedMaterial(p.surf) : tx(material(p.finish, p), p, geo)));
-    const node = doc.createNode(p.name).setMesh(mesh).setExtras({ swatch: p.swatch, finish: p.finish.key, bone: p.bone, ...(j && { kilnJoint: { ...j, rest: o.map((v, i) => +(v - po[i]).toFixed(5)) } }), ...(up && { kilnRides: up.name }) });
+    const node = doc.createNode(p.name).setMesh(mesh).setExtras({ ...(p.id && {kilnId:p.id}), swatch: p.swatch, finish: p.finish.key, bone: p.bone, ...(j && { kilnJoint: { ...j, rest: o.map((v, i) => +(v - po[i]).toFixed(5)) } }), ...(up && { kilnRides: up.name }) });
     node.setTranslation(o.map((v, i) => v - po[i])); nodes.set(p.name, node);
     if (j) jointClip(node, j, o.map((v, i) => v - po[i]), p.name);
   }
@@ -156,6 +158,18 @@ export async function exportGLB(built, outFile, { rig = null, clips = [] } = {})
   });
   addEffects(root,nodes);
   const scene = doc.createScene(built.meta.name).addChild(root);
+  if(rig && animatedLevels && built.lods?.length){
+    doc.getRoot().setDefaultScene(scene);
+    for(const l of built.lods) doc.createScene('kiln_lod'+l.level);
+    // The root holds the skeleton, anchors and FX shared by all scenes.
+    for(const node of root.listChildren().slice())if(node.getMesh()){
+      root.removeChild(node);
+      const level=node.getExtras().kilnLod;
+      (level?doc.getRoot().listScenes().find(s=>s.getName()==='kiln_lod'+level):scene).addChild(node);
+    }
+    for(const s of doc.getRoot().listScenes())if(s!==scene)s.addChild(root);
+    root.setExtras({...root.getExtras(),kilnLods:built.lods.map(l=>({level:l.level,scene:'kiln_lod'+l.level,tris:l.tris}))});
+  }
   if (built.lods?.length && !rig) {
     // Lighter levels (src/lod.js): scene "kiln_lod<N>", a full copy of the hierarchy with every name suffixed "__lod<N>".
     // Same materials and textures as level 0; the default scene stays level 0, so a game that ignores levels sees no change.
@@ -167,7 +181,7 @@ export async function exportGLB(built, outFile, { rig = null, clips = [] } = {})
         const j = jointOf(p), up = parentOf(p), o = originOf(p), po = up ? originOf(up) : [0, 0, 0], g = L.parts.get(p.name);
         const geo = o.some((v) => v) ? g.clone().translate(-o[0], -o[1], -o[2]) : g;
         const mesh = doc.createMesh(p.name + sfx).addPrimitive(addGeometry(doc, buf, geo, p.card ? cardMaterial() : p.surf ? bakedMaterial(p.surf) : tx(material(p.finish, p), p, geo)));
-        const node = doc.createNode(p.name + sfx).setMesh(mesh).setExtras({ kilnPart: p.name, kilnLod: L.level, swatch: p.swatch, finish: p.finish.key, bone: p.bone, ...(j && { kilnJoint: { ...j, rest: o.map((v, i) => +(v - po[i]).toFixed(5)) } }), ...(up && { kilnRides: up.name }) });
+        const node = doc.createNode(p.name + sfx).setMesh(mesh).setExtras({ ...(p.id && {kilnId:p.id}), kilnPart: p.name, kilnLod: L.level, swatch: p.swatch, finish: p.finish.key, bone: p.bone, ...(j && { kilnJoint: { ...j, rest: o.map((v, i) => +(v - po[i]).toFixed(5)) } }), ...(up && { kilnRides: up.name }) });
         node.setTranslation(o.map((v, i) => v - po[i])); lnodes.set(p.name, node);
         if (j) jointClip(node, j, o.map((v, i) => v - po[i]), p.name + sfx);
       }
@@ -200,7 +214,7 @@ export async function exportGLB(built, outFile, { rig = null, clips = [] } = {})
 }
 
 /** The skinned body of exportGLB(built, file, { rig }): bones, one skin, skinned part meshes, anchors on their bones. */
-function addSkinned(doc, buf, built, rig, root, acc, materialOf, clips = []) {
+function addSkinned(doc, buf, built, rig, root, acc, materialOf, clips = [], levels = false) {
   const bones = new Map(), at = new Map(rig.bones.map((b) => [b.name, b.at])), q = (a) => { const r = a.rot.map((d) => (d * Math.PI) / 360), [cx, cy, cz] = r.map(Math.cos), [sx, sy, sz] = r.map(Math.sin); return [sx * cy * cz + cx * sy * sz, cx * sy * cz - sx * cy * sz, cx * cy * sz + sx * sy * cz, cx * cy * cz - sx * sy * sz]; };
   const local = (b) => { const p = b.parent ? at.get(b.parent) : [0, 0, 0]; return b.at.map((v, i) => +(v - p[i]).toFixed(6)); };
   for (const b of rig.bones) {                 // parents first (makeRig orders them)
@@ -214,18 +228,23 @@ function addSkinned(doc, buf, built, rig, root, acc, materialOf, clips = []) {
   const skin = doc.createSkin('kiln_rig').setSkeleton(bones.get('root')).setInverseBindMatrices(acc(ibm, 'MAT4'));
   for (const b of rig.bones) skin.addJoint(bones.get(b.name));
   const index = new Map(rig.bones.map((b, i) => [b.name, i])), boneNames = new Set(index.keys());
-  for (const p of built.parts) {
+  const tiers=levels?built.lods||[]:[];
+
+  for(const tier of [null,...tiers]) for (const original of built.parts) {
+    if(tier&&!tier.parts.has(original.name))continue;
+    const p=tier?{...original,geometry:tier.parts.get(original.name)}:original;
     const bone = rig.partBone[p.name], prim = addGeometry(doc, buf, p.geometry, materialOf(p)), n = p.geometry.attributes.position.count;
     let J = rig.bones.length > 255 ? new Uint16Array(n * 4) : new Uint8Array(n * 4), W = new Float32Array(n * 4);
-    const sw = rig.weights?.get(p.name);                                   // smooth skinning (src/skin.js): up to four bones per vertex
+    let sw = rig.weights?.get(p.name);
+    if(sw && tier)sw=transfer(original.geometry,p.geometry,sw);                                   // smooth skinning (src/skin.js): up to four bones per vertex
     if (p.span) {      // a hose or cable: each end rigid on its own bone, blended along its length (src/hose.js)
       const { bones: [a, b], w } = spanWeights(p, at), ia = index.get(a), ib = index.get(b);
       for (let i = 0; i < n; i++) { if (w[i] === 0 || w[i] === 1) { J[i * 4] = w[i] ? ib : ia; W[i * 4] = 1; } else { J[i * 4] = ia; J[i * 4 + 1] = ib; W[i * 4] = 1 - w[i]; W[i * 4 + 1] = 1 - W[i * 4]; } }
     } else if (sw) { J.set(sw.J); W = sw.W; } else for (let i = 0; i < n; i++) { J[i * 4] = index.get(bone); W[i * 4] = 1; }
     prim.setAttribute('JOINTS_0', acc(J, 'VEC4')).setAttribute('WEIGHTS_0', acc(W, 'VEC4'));
     // A part named like a bone (the head) keeps its name in extras.kilnPart; the node is "<part>_mesh" so clips find the bone.
-    const node = doc.createNode(boneNames.has(p.name) ? p.name + '_mesh' : p.name).setMesh(doc.createMesh(p.name).addPrimitive(prim)).setSkin(skin)
-      .setExtras({ kilnPart: p.name, swatch: p.swatch, finish: p.finish.key, bone, ...(p.rides && { kilnRides: p.rides }), ...(sw && { kilnSkin: sw.mode }) });
+    const node = doc.createNode(tier ? p.name+'__lod'+tier.level : boneNames.has(p.name) ? p.name + '_mesh' : p.name).setMesh(doc.createMesh(p.name).addPrimitive(prim)).setSkin(skin)
+      .setExtras({ ...(tier && {kilnLod:tier.level}), ...(p.id && {kilnId:p.id}), kilnPart: p.name, swatch: p.swatch, finish: p.finish.key, bone, ...(p.rides && { kilnRides: p.rides }), ...(sw && { kilnSkin: sw.mode }) });
     root.addChild(node);
   }
   for (const a of rig.anchors) {
