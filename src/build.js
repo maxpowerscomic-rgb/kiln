@@ -17,7 +17,7 @@ import { resolveFinish } from './finishes.js';
 import { voxelize } from './voxel.js';
 import { resolveSurf, unwrap, TIERS, SURFS } from './surfs.js';
 
-function manifoldGeometry(m) {
+export function manifoldGeometry(m) {
   const mesh = m.getMesh(), np = mesh.numProp, src = mesh.vertProperties, n = src.length / np;
   const xyz = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) xyz[i * 3 + c] = src[i * np + c];

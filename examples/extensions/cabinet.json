@@ -1,0 +1,8 @@
+{
+  "id":"cabinet","kind":"custom","budget":4000,
+  "components":[
+    {"use":"housing","version":"1.0.0","name":"unit"},
+    {"use":"louvres","version":"1.0.0","name":"vent","mount":{"to":"unit_face","from":"back"}}
+  ],
+  "overrides":{"vent_blade_2":{"swatch":"gold"}}
+}

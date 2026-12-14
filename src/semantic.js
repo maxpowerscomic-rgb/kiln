@@ -1,5 +1,6 @@
 // A brief is data. Expand it to ordinary, editable Kiln source before building.
 // Coordinates below use bottom centres, +Y up and +Z forward.
+import {compose} from './extensions.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import {buildAsset} from './build.js';
@@ -21,7 +22,8 @@ const count=x=>{
   return x;
 };
 
-export function expand(brief){
+export function expand(brief,dir){
+  const additions=compose(brief.components??[],dir);
   const {kind,design={},palette={},overrides={},extra=[]}=brief;
   const parts=[], anchors=[], effects=[];
   const add=(name,shape,size,at,role,attrs={})=>parts.push({name,shape,size,at,role,...attrs});
@@ -69,32 +71,38 @@ export function expand(brief){
   }else if(!['custom','humanoid'].includes(kind))throw Error('Unknown asset kind '+kind);
   const colors={frame:'brass',accent:'gold',leaf:'teal',rubber:'iron_dark',glass:'navy',light:'glow_gold',...palette};
   const seen=new Set();
-  const resolved=[...parts,...extra].map(p=>{
+  const resolved=[...parts,...additions.parts,...extra].map(p=>{
     const name=id(p.name);
     if(seen.has(name))throw Error('Duplicate part '+name);
     seen.add(name);
     const q={...p,...(Object.hasOwn(overrides,name)?overrides[name]:{}),name};
     const arity={box:3,cyl:2,sphere:1};
-    if(!Object.hasOwn(arity,q.shape)||q.size?.length!==arity[q.shape])throw Error('Invalid shape '+name);
+    if(typeof q.shape!=='string'||!Array.isArray(q.size)||!Object.hasOwn(arity,q.shape)||q.size?.length!==arity[q.shape])throw Error('Invalid shape '+name);
+    if(q.round!==undefined && (q.shape!=='box'||!Number.isFinite(q.round)||q.round<0||q.round>Math.min(...q.size)/2))throw Error('Invalid round '+name);
     q.size.forEach(v=>positive(v,name));
-    for(const a of [q.at,q.rotate??[0,0,0]])if(a?.length!==3||!a.every(Number.isFinite))throw Error('Invalid transform '+name);
+    for(const a of [q.at,q.rotate??[0,0,0]])if(!Array.isArray(a)||a.length!==3||!a.every(Number.isFinite))throw Error('Invalid transform '+name);
     q.swatch??=colors[q.role]??'cream';
     return q;
   });
   for(const name of Object.keys(overrides))if(!seen.has(name))throw Error('Unknown override '+name);
   for(const p of resolved)if(p.rides && !seen.has(p.rides))throw Error('Unknown parent '+p.rides);
-  return {name:id(brief.id),kind,design,parts:resolved,anchors:[...anchors,...(brief.anchors||[])],effects:[...effects,...(brief.effects||[])]};
+  const sockets=[...anchors,...additions.anchors,...(brief.anchors||[])];
+  if(new Set(sockets.map(a=>a[0])).size!==sockets.length)throw Error('Duplicate anchor');
+  return {name:id(brief.id),kind,design,parts:resolved,packages:additions.packages,anchors:sockets,effects:[...effects,...(brief.effects||[])]};
 }
 
-export function recipe(brief){
-  const plan=expand(brief), json=JSON.stringify;
+export function recipe(brief,dir){
+  return sourceOf(expand(brief,dir),brief.budget);
+}
+export function sourceOf(plan,budget){
+  const json=JSON.stringify;
   const lines=['// Editable Kiln recipe. Keep the brief for a new draft.',
-    'export const meta = '+json({name:plan.name,origin:'base',detail:'high',budget:brief.budget??8000})+';',
+    'export const meta = '+json({name:plan.name,origin:'base',detail:'high',budget:budget??8000})+';',
     'export const relations = '+JSON.stringify(Object.fromEntries(plan.parts.filter(p=>p.relation).map(p=>[p.name,p.relation])),null,2)+';',
     'export default ({part, box, cyl, sphere, anchor, fx, parts}) => ['];
   if(plan.kind==='humanoid')lines.push('  ...parts.humanoid('+json(plan.design)+').parts,');
-  for(const {name,shape,size,at,rotate,role,relation,...props} of plan.parts){
-    const g=shape+'('+size.join(',')+')'+(rotate?'.rot('+rotate.join(',')+')':'')+'.at('+at.join(',')+')';
+  for(const {name,shape,size,at,rotate,role,relation,round,...props} of plan.parts){
+    const g=shape+'('+size.join(',')+(round?', '+json({round}):'')+')'+(rotate?'.rot('+rotate.join(',')+')':'')+'.at('+at.join(',')+')';
     lines.push('  part('+json(name)+', '+g+', '+json(props)+'),');
   }
   for(const a of plan.anchors)lines.push('  anchor(...'+json(a)+'),');
@@ -102,7 +110,7 @@ export function recipe(brief){
   return lines.join('\n')+'\n];\n';
 }
 
-export async function draft(brief,out){
+export async function draft(brief,out,dirExtensions){
   const dir=path.resolve(out);
   if(fs.existsSync(dir))throw Error('Choose a fresh output directory to preserve edits');
   const scene=brief.kind==='scene', assets=scene?brief.assets:[brief];
@@ -116,9 +124,12 @@ export async function draft(brief,out){
     if(brief.placements.some(p=>p.state||p.options))throw Error('Use distinct asset briefs for state or option variants');
     if(ids.has(brief.id)||brief.placements.some(p=>!ids.has(p.asset)))throw Error('Invalid scene asset reference or name collision');
   }
-  const sources=assets.map(recipe);
+  const plans=assets.map(a=>expand(a,dirExtensions));
+  const sources=plans.map((p,i)=>sourceOf(p,assets[i].budget));
   fs.mkdirSync(path.dirname(dir),{recursive:true});
   fs.mkdirSync(dir);
+  const packages=plans.flatMap(p=>p.packages);
+  if(packages.length)fs.writeFileSync(path.join(dir,'extensions.lock.json'),JSON.stringify(packages,null,2));
   const results=[];
   fs.writeFileSync(path.join(dir,'brief.json'),JSON.stringify(brief,null,2));
   for(const [i,asset] of assets.entries()){

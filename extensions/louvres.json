@@ -1,0 +1,15 @@
+{
+  "api":1,"id":"louvres","version":"1.0.0",
+  "summary":"Distribute named vent blades across a backing plate with a rear mounting socket",
+  "tags":["grille","vents","vent","repeat","spacing","cooling","slats","panel"],
+  "params":{
+    "width":{"default":0.66,"min":0.2,"max":5},
+    "count":{"default":9,"min":1,"max":32,"integer":true},
+    "height":{"default":0.25,"min":0.08,"max":3}
+  },
+  "parts":[
+    {"name":"plate","shape":"box","size":["$width","$height",0.02],"round":0.009,"at":[0,["*",-0.5,"$height"],0.01],"swatch":"iron_dark"},
+    {"name":"blade","shape":"box","size":[["/",["*",0.32,"$width"],"$count"],["*",0.77,"$height"],0.028],"at":[0,["*",-0.385,"$height"],0.032],"swatch":"steel","rides":"plate","row":{"axis":"x","span":["*",0.82,"$width"],"count":"$count"}}
+  ],
+  "anchors":{"back":[0,0,0]},"example":{"count":12}
+}

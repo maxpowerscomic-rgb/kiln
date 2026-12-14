@@ -229,6 +229,15 @@ function tool(name, config, handler) {
   }));
 }
 
+tool('kiln_capabilities', {
+  title: 'Find construction tools and project extensions',
+  description: 'Rank installed JSON components and core techniques. Returns examples and parameter names without running asset code.',
+  inputSchema: { query: z.string().max(300), limit: z.number().int().min(1).max(10).optional() },
+}, async ({query,limit})=>{
+  const {capabilities}=await import('../src/capabilities.js');
+  return {content:[text(JSON.stringify(capabilities(query,path.join(ROOT,'extensions'),limit)))]};
+});
+
 tool('kiln_build', {
   title: 'Build an asset and look at it',
   description: 'Build assets/<asset>.kiln.js into out/<asset>.glb, check it, and render a contact sheet. Returns the text report (triangles, parts, size, errors, warnings, match score against the reference if the asset has one) and the sheet as a PNG image, with the reference model in a second row when there is one. ' + RUNS_CODE,

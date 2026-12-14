@@ -25,7 +25,7 @@ function mesh(p,pose){
   return {pos:a.position.array,idx:g.index?.array || Uint32Array.from({length:a.position.count},(_,i)=>i),
     colors,normals:a.normal?.array};
 }
-export async function study(file,config,out){
+export async function study(file,config,out,prebuilt=null){
   const start=performance.now(), cache=new Map(), results=[];
   const {rows=[{}],views=['profile','front','plan'],width=400,height=208}=config;
   const cv=canvas(width*views.length,height*rows.length);
@@ -33,7 +33,7 @@ export async function study(file,config,out){
   let scale,center,base;
   for (const [i,row] of rows.entries()){
     const key=JSON.stringify(row.options || {});
-    if (!cache.has(key)) cache.set(key,await buildAsset(file,{timeline:false,cache:false,draft:true,geometryOnly:true,options:row.options}));
+    if (!cache.has(key)) cache.set(key,prebuilt??await buildAsset(file,{timeline:false,cache:false,draft:true,geometryOnly:true,options:row.options}));
     const b=cache.get(key),size=b.bounds.getSize(new Vector3());
     center ??= b.bounds.getCenter(new Vector3());
     scale ??= config.ppm || Math.min((width-28)/Math.max(size.z,size.x),(height-32)/Math.max(size.y,size.x));

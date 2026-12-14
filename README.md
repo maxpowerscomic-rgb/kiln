@@ -319,3 +319,5 @@ A match test is a KayKit asset rebuilt in Kiln and scored against the original: 
 | `staff` | 778 tris | 440 | see `build staff` |
 
 *Scope and date:* two assets, scored against KayKit models that live outside this repository; the 95 / 100 is from before the 2026-12-09 baseline and its date is not recorded, so treat it as unmeasured today. Triangle counts of `barrel` (340) and `staff` (778) re-checked 2026-12-10. This is not the benchmark: the benchmark (`docs/benchmark.md`) uses 20 owner-style requests and no KayKit assets.
+
+[Reusable extensions and fast edits](docs/extensions.md) · [Development principles](docs/development.md)

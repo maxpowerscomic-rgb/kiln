@@ -24,6 +24,7 @@ const suites={
   placement:['batch','dsl-repeat-deform'],
   motion:['orbit-study','softrender'],
   surfaces:['surfaces'],
+  extensions:['extensions','semantic'],
   verify:['verify'],
 };
 export function chooseTests(root,scope){
@@ -111,6 +112,9 @@ export async function verify({root,out,file,flags,build,strict}){
 export function affected(root,paths){
   const scopes=new Set();
   for(const f of paths){
+    if(/^extensions\/[^/]+\.json$/.test(f)||['src/extensions.js','src/semantic.js','src/session.js','src/capabilities.js'].includes(f)){
+      scopes.add('extensions');continue;
+    }
     if(/^assets\/[^/]+\.kiln\.js$/.test(f)){
       if(f==='assets/luna.kiln.js') scopes.add('profile');
       if(f==='assets/orbit08.kiln.js') scopes.add('motion');

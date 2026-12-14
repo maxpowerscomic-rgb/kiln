@@ -1,0 +1,17 @@
+{
+  "api":1,"id":"housing","version":"1.0.0",
+  "summary":"Rounded equipment enclosure with a raised lid and mounting points for controls",
+  "tags":["box","case","cabinet","appliance","panel","industrial","rounded"],
+  "params":{
+    "width":{"default":1,"min":0.4,"max":6},
+    "height":{"default":0.7,"min":0.2,"max":4},
+    "depth":{"default":0.5,"min":0.2,"max":4},
+    "finish":{"default":"teal","choices":["teal","red","iron","navy","cream"]}
+  },
+  "parts":[
+    {"name":"case","shape":"box","size":["$width","$height","$depth"],"round":0.05,"at":[0,0,0],"swatch":"$finish"},
+    {"name":"lid","shape":"box","size":[["*",0.90,"$width"],0.032,["*",0.84,"$depth"]],"round":0.012,"at":[0,["-","$height",0.005],0],"swatch":"iron_dark"}
+  ],
+  "anchors":{"face":[0,["*",0.5,"$height"],["*",0.5,"$depth"]],"top":[0,["+","$height",0.027],0]},
+  "example":{"finish":"navy","width":1.4}
+}
