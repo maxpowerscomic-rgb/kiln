@@ -84,7 +84,7 @@ export async function createSession(dir,out){
     if(request.image||request.op==='preview'){
       fs.mkdirSync(out,{recursive:true});
       sheet=path.join(out,plan.name+'.session.png');
-      await study(null,{},sheet,{parts,bounds,meta:{}});
+      await study(null,{rows:[{mode:request.mode}]},sheet,{parts,bounds,meta:{}});
     }
     if(request.op!=='preview'||changed.length)revision++;
     current={brief,plan};cache=next;previous=hashes;
@@ -92,8 +92,8 @@ export async function createSession(dir,out){
       geometryBuilds:builds,reused:parts.length-builds,changed:changed.length,names:changed.slice(0,8),sheet};
   };
 }
-export async function session(dir,out){
-  const send=await createSession(dir,out);
+export async function session(dir,out,asset){
+  const send=asset?(await import("./native-session.js")).nativeSession(asset,out):await createSession(dir,out);
   for await(const line of createInterface({input:process.stdin,crlfDelay:Infinity})){
     if(!line.trim())continue;
     try{

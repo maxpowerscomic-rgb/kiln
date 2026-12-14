@@ -35,7 +35,7 @@
  * kiln engine-check <asset|all> [--engine=three|three-node|godot]  load the built GLB and contract the way a game does and verify what the contract promises (docs/engine-check.md); exit 0 ok, 1 a check failed, 3 engine not installed
  * kiln kit list | check <id>             a kit's rules (kits/<id>.kit.json): every member built and checked for grid, measurements, origin, names, palette, connectors
  * kiln exemplars build | find --family=<f> --style=<s> --project=<p> [--n=2] | list  the exemplar index (exemplars/index.json, generated) and compact source-free examples of accepted assets, never across a project boundary the owner has not opened (docs/exemplars.md)
- * kiln capabilities <phrase> | extension init|check|install file.json | session [--extensions=dir]
+ * kiln capabilities <phrase> | extension init|check|install file.json | session [--asset=file.kiln.js] [--extensions=dir]
  * kiln verify <asset> [--mode=draft|review|final] [--changed=path,path] [--tests=all]
  * kiln lookup <phrase> [--asset=id]  up to five local matches
  * kiln study <asset> [review.json] [--out=sheet.png]  fast geometry and motion review
@@ -280,7 +280,7 @@ try {
   } else if(cmd==='extension'){
     console.log(JSON.stringify((await import('../src/capabilities.js')).packageCommand(args[0],args[1],extensionDir)));
   } else if(cmd==='session'){
-    await (await import('../src/session.js')).session(extensionDir,flags.out||OUT);
+    await (await import('../src/session.js')).session(extensionDir,flags.out||OUT,flags.asset);
   } else if (cmd === 'lookup') {
     console.log((await import('../src/verify.js')).lookup(ROOT,args.join(' '),flags.asset?assetFile(flags.asset):null));
   } else if (cmd === 'verify') {

@@ -76,6 +76,31 @@ export function drawFrame(cv, m, pose, { view = 'front', ppm, ground, ox = 0, oy
           col[k*3] = col[k*3+1] = col[k*3+2] = value;
           continue;
         }
+        if(mode==='studio'){
+          // Approximate a photographic sweep with two strip lights reflected
+          // around the interpolated normal. Operate in camera coordinates.
+          const ns=me.normals;
+          const axis=j=>ns?w0*ns[3*i0+j]+w1*ns[3*i1+j]+w2*ns[3*i2+j]:n.getComponent(j);
+          const nx=axis(0),ny=axis(1),nz=axis(2),length=Math.hypot(nx,ny,nz)||1;
+          const dot=v=>(nx*v.x+ny*v.y+nz*v.z)/length;
+          const X=dot(R),Y=dot(U),Z=Math.max(0,Math.min(1,dot(F)));
+          const rx=2*Z*X+.68*(px/w-.5),ry=2*Z*Y+.95*(.5-py/h),rz=2*Z*Z-1;
+          const rough=Math.max(.04,Math.min(1,me.rough??.52)),metal=Math.max(0,Math.min(1,me.metal??0));
+          const strip=(x,y,width,height)=>Math.exp(-(((rx-x)/(width+rough*.4))**2+((ry-y)/(height+rough*.25))**2));
+          const key=strip(-.24,.29,.065,.78),fill=strip(.45,.54,.52,.09);
+          const panel=(key*2.8+fill*1.6)*(1-rough*.84)*Math.max(0,Math.min(1,rz+.5));
+          const env=.09+.26*(ry+1)+.32*Math.tanh(ry/(.08+rough*.44))+panel;
+          const diffuse=.31+.14*Y+.68*Math.max(0,X*LIGHT.x+Y*LIGHT.y+Z*LIGHT.z);
+          const fresnel=(1-Z)**5*(1-rough*.65);
+          for(let q=0;q<3;q++){
+            const base=(w0*C[i0*3+q]+w1*C[i1*3+q]+w2*C[i2*3+q])**2.2;
+            const spec=.045*(1-metal)+base*metal;
+            const light=base*diffuse*(1-metal)+env*(spec+(1-spec)*fresnel);
+            const mapped=light>.8?1-.2*Math.exp(-5*(light-.8)):Math.max(0,light);
+            col[k*3+q]=255*mapped**(1/2.2);
+          }
+          continue;
+        }
         for (let q = 0; q < 3; q++) col[k * 3 + q] = Math.min(255, 255 * shade * (w0 * C[i0 * 3 + q] + w1 * C[i1 * 3 + q] + w2 * C[i2 * 3 + q]));
       }
     }

@@ -8,6 +8,9 @@ import {canvas,drawFrame,encode} from './softrender.js';
 import {skinCheck} from './skin-check.js';
 import {drivePose} from './drive-pose.js';
 
+import {SWATCHES} from './palette.js';
+const palette=new Map(SWATCHES.map(([k,v])=>[k,v]));
+
 function transform(p,pose) {
   const m=new Matrix4();
   if (!pose) return m;
@@ -17,13 +20,38 @@ function transform(p,pose) {
   return m.makeTranslation(x,y,z).multiply(new Matrix4().makeRotationY(rad(wheel.yaw)))
     .multiply(new Matrix4().makeRotationX(rad(wheel.spin))).multiply(new Matrix4().makeTranslation(-x,-y,-z));
 }
-function mesh(p,pose){
+// Weight by face area so a narrow bevel cannot tilt a broad planar face.
+// Group by the existing normal as well as position to preserve crease splits.
+function studioNormals(g){
+  const {position,normal}=g.attributes;
+  if(!normal){g.computeVertexNormals();return}
+  if(g.index)return;
+  const groups=new Map(),refs=[];
+  const a=new Vector3(),b=new Vector3(),c=new Vector3(),n=new Vector3();
+  for(let i=0;i<position.count;i+=3){
+    a.fromBufferAttribute(position,i);
+    b.fromBufferAttribute(position,i+1).sub(a);
+    c.fromBufferAttribute(position,i+2).sub(a);
+    b.cross(c);
+    for(let j=i;j<i+3;j++){
+      a.fromBufferAttribute(position,j);
+      n.fromBufferAttribute(normal,j);
+      const key=[a.x,a.y,a.z,n.x,n.y,n.z].join(',');
+      if(!groups.has(key))groups.set(key,new Vector3());
+      refs[j]=groups.get(key).add(b);
+    }
+  }
+  for(const v of groups.values())v.normalize();
+  refs.forEach((v,i)=>{if(v.lengthSq())normal.setXYZ(i,v.x,v.y,v.z)});
+}
+function mesh(p,pose,studio){
   const g=p.geometry.clone().applyMatrix4(transform(p,pose)), a=g.attributes;
-  const rgb=new Color(p.surf?.color || '#b6bdc8').convertLinearToSRGB().toArray();
+  if(studio)studioNormals(g);
+  const rgb=new Color(p.surf?.color || (studio && palette.get(p.swatch)) || '#b6bdc8').convertLinearToSRGB().toArray();
   const colors=new Float32Array(a.position.count*3);
   for(let i=0;i<colors.length;i+=3) colors.set(rgb,i);
   return {pos:a.position.array,idx:g.index?.array || Uint32Array.from({length:a.position.count},(_,i)=>i),
-    colors,normals:a.normal?.array};
+    colors,rough:p.surf?.rough,metal:p.surf?.metal??(p.surf?.type==='metal'?1:0),normals:a.normal?.array};
 }
 export async function study(file,config,out,prebuilt=null){
   const start=performance.now(), cache=new Map(), results=[];
@@ -48,7 +76,7 @@ export async function study(file,config,out,prebuilt=null){
       const volume=pair[0].intersect(pair[1]).volume();
       if(volume>1e-8) collisions.push({a,c,cm3:+(volume*1e6).toFixed(2)});
     }
-    const m={joints:[],meshes:b.parts.map(p=>mesh(p,pose))};
+    const m={joints:[],meshes:b.parts.map(p=>mesh(p,pose,row.mode==='studio'))};
     const hashes=Object.fromEntries(b.parts.map(p=>[p.name,hashGeometry(p.geometry)]));
     base ??= hashes;
     const changed=[...new Set([...Object.keys(base),...Object.keys(hashes)])].filter(n=>hashes[n]!==base[n]);
@@ -70,7 +98,7 @@ export async function study(file,config,out,prebuilt=null){
             cv.set(ox+x,oy+y,reference.data.subarray(offset,offset+3));
           }
         }
-      }else drawFrame(cv,m,{}, {rigid:true,view,mode:row.mode,phase:row.phase,ox,oy,cx,ppm:scale,ground,cw:width,ch:height,ss:1});
+      }else drawFrame(cv,m,{}, {rigid:true,view,mode:row.mode,phase:row.phase,ox,oy,cx,ppm:scale,ground,cw:width,ch:height,ss:row.mode==='studio'?2:1});
       if(row.mode==='silhouette' && align?.mask){
         const mask=PNG.sync.read(fs.readFileSync(align.mask));
         if(mask.width!==width || mask.height!==height)throw Error('Mask must match review cell');
