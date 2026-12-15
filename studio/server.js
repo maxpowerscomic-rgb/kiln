@@ -75,6 +75,6 @@ const server=http.createServer(async(req,res)=>{
  }catch(e){send(400,e.message.slice(0,160))}
 });
 server.listen(port,lan?'0.0.0.0':'127.0.0.1',()=>{
- console.log('Pliavelle',hosts.slice(1).map(h=>'http://'+h).join('  '));
+ console.log('Rigbloom',hosts.slice(1).map(h=>'http://'+h).join('  '));
  console.log('Pairing code',code,'(10 minutes, 4 devices). Stop with Ctrl+C.');
 });

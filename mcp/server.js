@@ -230,6 +230,19 @@ function tool(name, config, handler) {
   }));
 }
 
+import {guide,milestones} from '../src/milestones.js';
+let preferences={};
+tool('kiln_milestone',{
+ title:'Refresh character tools for this milestone',
+ description:'Call at each character milestone. Returns MCP commands, core techniques and installed recipes. Focus describes the current goal. Prefer and later reorder matching IDs for this connection. Empty arrays reset them.',
+ inputSchema:{stage:z.enum(milestones),focus:z.string().max(180).optional(),
+ prefer:z.array(z.string().max(64)).max(16).optional(),later:z.array(z.string().max(64)).max(16).optional(),
+ sort:z.enum(['relevance','name','category']).optional()}
+},async args=>{
+ for(const k of ['prefer','later','sort'])if(args[k]!==undefined)preferences[k]=args[k];
+ return {content:[text(JSON.stringify(guide({...preferences,...args},contained(path.join(ROOT,'extensions')))))]};
+});
+
 tool('kiln_capabilities', {
   title: 'Find construction tools and project extensions',
   description: 'Rank installed JSON components and core techniques. Returns examples and parameter names without running asset code.',
