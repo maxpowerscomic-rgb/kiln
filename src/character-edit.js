@@ -50,6 +50,23 @@ export async function animatedSwap(base,asset,delta,file,dir,steps=12){
       cv.line(...a,...b,[255,40,60]);cv.rect(a[0]-2,a[1]-2,5,5,[255,40,60]);
     }
   }
+  report.matched=[report.before,report.after].map(p=>matchedPeak(models,p));
   fs.writeFileSync(file+'.png',encode(cv));
   return report;
+}
+
+// Compare the exact edge at each peak. Index correspondence requires identical topology.
+export function matchedPeak(models,peak){
+ if(!peak.edge)return {comparable:false,reason:'No stretched edge'};
+ const meshes=models.map(m=>m.meshes.find(x=>x.part===peak.part));
+ if(meshes.some(x=>!x)||meshes[0].pos.length!==meshes[1].pos.length||
+    meshes[0].idx.length!==meshes[1].idx.length||meshes[0].idx.some((x,i)=>x!==meshes[1].idx[i]))
+    return {comparable:false,reason:'Part or topology changed'};
+ const [a,b]=peak.edge.map(i=>3*i);
+ const length=v=>Math.hypot(...[0,1,2].map(i=>v[a+i]-v[b+i]));
+ const mm=models.map((m,i)=>{
+   const v=skin(m,worldOf(m,clipPose(m,peak.clip,peak.time)))[m.meshes.indexOf(meshes[i])];
+   return 1000*(length(v)-length(meshes[i].pos));
+ });
+ return {comparable:true,clip:peak.clip,time:peak.time,part:peak.part,edge:peak.edge,beforeMm:mm[0],afterMm:mm[1],deltaMm:mm[1]-mm[0]};
 }

@@ -10,6 +10,7 @@
     "kiln": "./bin/kiln.js"
   },
   "scripts": {
+    "studio": "node studio/server.js",
     "view": "vite --config viewer/vite.config.js",
     "mcp": "node mcp/server.js",
     "test": "node --test test/*.test.js",

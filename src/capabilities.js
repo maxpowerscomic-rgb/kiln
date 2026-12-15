@@ -3,6 +3,9 @@ import path from 'node:path';
 import {library,loadPackage,install,digest} from './extensions.js';
 
 const core=[
+  ["fibres","Generate curls and lighter distant strands","hair braid curl fibre fiber strand character","docs/character-edit.md"],
+  ["animatedSwap","Replace clothing on a compatible rig and audit both peak frames","dress gown skirt rigged swap character garment animation","docs/character-edit.md"],
+  ["performance","Layer speech over a body clip with independent blink timing","avatar mouth speech viseme face smile lip vtuber","docs/pliavelle.md"],
   ['fairProfile','Curvature-continuous industrial outlines','curve enclosure housing rounded shoulder appliance corner','assets/luna.kiln.js'],
   ['slab','Extrude a profile and round its edges','bevel metal panel case outline enclosure','assets/luna.kiln.js'],
   ['batch','Place and override named fittings together','bolts repeat fastener scatter screws row layout clip vent','assets/orbit08.kiln.js'],

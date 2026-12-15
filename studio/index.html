@@ -1,0 +1,28 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Pliavelle · Studio</title><link rel="stylesheet" href="/style.css">
+<script type="importmap">{"imports":{"three":"/three/build/three.module.js","three/addons/":"/three/examples/jsm/"}}</script>
+<header><b><i>✳</i> Pliavelle</b><small id="connection">PERSONAL STUDIO</small></header>
+<section id="link"><small>01 &nbsp; / &nbsp; CONNECT</small><h1>Meet your<br>studio.</h1><p>Run <code>npm run studio</code> on your Mac. For a phone on trusted Wi-Fi, add <code>-- --lan</code> and open the address it prints.</p>
+<form id="pair"><input id="code" inputmode="numeric" maxlength="8" placeholder="8-digit code" aria-label="Pairing code" required><button>Link device ↗</button></form>
+<p class="note">Your Mac builds the models. Photos stay in this browser. LAN mode uses an unencrypted local connection.</p></section>
+<main hidden id="workspace"><div id="stage">
+<div id="mount"></div><img id="render" hidden alt="Kiln study"><div id="name"></div>
+<div id="views"><button id="zoom">Portrait</button><button id="turn">Profile</button><button id="talk">▶ Talk</button></div></div>
+<aside><nav><button data-tab="cast" class="on">Character</button><button data-tab="props">Object</button><button data-tab="space">Room</button></nav>
+<section id="cast"><div class="row"><select id="models" aria-label="Character"></select><label class="file">Import GLB<input hidden id="import" type="file" accept=".glb"></label></div>
+<div class="row" id="motion"><button data-pose="idle" class="on">Idle</button><button data-pose="walk">Walk</button><button data-pose="wave">Wave</button></div>
+<form id="direct"><input aria-label="Performance direction" id="prompt" placeholder="Try gentle, lively or slow"><button>Apply</button></form>
+<p class="note" id="help"></p>
+<details open><summary>Performance</summary><div id="sliders"></div></details>
+<details><summary>Reference & finish</summary>
+<label class="file">Choose photo<input hidden id="photo" type="file" accept="image/*"></label>
+<img id="ref" hidden alt="Reference, tap to sample color"><p class="note">Tap your photo to tint a material. Color matching only.</p>
+<div class="row"><select id="materials" aria-label="Material"></select><input aria-label="Tint" type="color" id="tint"></div></details>
+<details><summary>Face check</summary><p id="audit"></p><div id="mouth"></div>
+<label class="file">Attach matching recording<input hidden type="file" id="sound" accept="audio/*"></label></details>
+<div class="row"><button id="reset">Reset</button><button id="save">Save look ↓</button><label class="file">Resume<input hidden type="file" id="resume" accept=".json"></label></div></section>
+<section hidden id="props"><h2>Luna</h2><p>Adjust the original Kiln asset on your Mac.</p>
+<label>Enamel <select id="enamel"><option>cherry</option><option>jade</option><option>midnight</option></select></label><label>Pressure<input type="range" min="0" max="16" value="9" id="pressure"></label><label>Cup<select id="cup"><option>present</option><option>absent</option></select></label><button id="make">Render on Mac</button></section>
+<section hidden id="space"><h2>Room study</h2><p>Choose a photo to sample wall and floor colors. Enter the room measurements in metres.</p><label class="file">Photo or camera<input type="file" accept="image/*" hidden id="roomphoto"></label><img id="roomref" hidden alt="Room"><div id="dimensions"></div><button id="block">Build room</button> <button id="download" hidden>Save .kiln.js ↓</button></section>
+</aside></main><output id="status" role="status"></output>
+<script type="module" src="/app.js"></script></html>
